@@ -1,0 +1,106 @@
+import "server-only";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import webpush from "web-push";
+
+let admin: SupabaseClient | null = null;
+
+/** Service role клиент — RLS-ийг тойрно, зөвхөн серверт */
+export function supabaseAdmin(): SupabaseClient {
+  if (!admin) {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !key) throw new Error("SUPABASE_SERVICE_ROLE_KEY тохируулаагүй");
+    admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  }
+  return admin;
+}
+
+export type Staff = { id: string; role: "admin" | "courier" };
+
+/** Authorization: Bearer <jwt> толгойгоос ажилтныг тодорхойлох */
+export async function requireStaff(req: Request, roles: Staff["role"][]): Promise<Staff | Response> {
+  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  if (!token) return json({ error: "Нэвтрээгүй байна" }, 401);
+  const db = supabaseAdmin();
+  const { data, error } = await db.auth.getUser(token);
+  if (error || !data.user) return json({ error: "Нэвтрэлт хүчингүй" }, 401);
+  const { data: profile } = await db.from("profiles").select("role, is_active").eq("id", data.user.id).single();
+  if (!profile?.is_active || !roles.includes(profile.role)) return json({ error: "Эрх хүрэхгүй" }, 403);
+  return { id: data.user.id, role: profile.role };
+}
+
+export function json(data: unknown, status = 200): Response {
+  return Response.json(data, { status });
+}
+
+export function appUrl(req: Request): string {
+  return process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin;
+}
+
+export function trackingUrl(req: Request, token: string): string {
+  return `${appUrl(req)}/t/${token}`;
+}
+
+// ---------- SMS ----------
+export async function sendSms(to: string, text: string): Promise<{ ok: boolean; info: string }> {
+  const provider = process.env.SMS_PROVIDER || "console";
+  if (provider === "http") {
+    const tpl = process.env.SMS_HTTP_URL;
+    if (!tpl) return { ok: false, info: "SMS_HTTP_URL тохируулаагүй" };
+    const url = tpl.replace("{to}", encodeURIComponent(to)).replace("{text}", encodeURIComponent(text));
+    try {
+      const res = await fetch(url, { method: "GET" });
+      return { ok: res.ok, info: `HTTP ${res.status}` };
+    } catch (e) {
+      return { ok: false, info: e instanceof Error ? e.message : "SMS алдаа" };
+    }
+  }
+  console.log(`[SMS → ${to}] ${text}`);
+  return { ok: true, info: "console" };
+}
+
+// ---------- Web Push ----------
+let vapidReady: boolean | null = null;
+function ensureVapid(): boolean {
+  if (vapidReady !== null) return vapidReady;
+  const pub = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const priv = process.env.VAPID_PRIVATE_KEY;
+  vapidReady = Boolean(pub && priv);
+  if (vapidReady) webpush.setVapidDetails(process.env.VAPID_SUBJECT || "mailto:admin@example.mn", pub!, priv!);
+  return vapidReady;
+}
+
+export async function pushToOrder(orderId: string, payload: { title: string; body: string; url: string }): Promise<number> {
+  if (!ensureVapid()) return 0;
+  const db = supabaseAdmin();
+  const { data: subs } = await db.from("push_subscriptions").select("*").eq("order_id", orderId);
+  let sent = 0;
+  for (const s of subs ?? []) {
+    try {
+      await webpush.sendNotification(
+        { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+        JSON.stringify(payload),
+        { TTL: 600, urgency: "high" },
+      );
+      sent++;
+    } catch (e) {
+      const code = (e as { statusCode?: number }).statusCode;
+      if (code === 404 || code === 410) await db.from("push_subscriptions").delete().eq("id", s.id);
+    }
+  }
+  return sent;
+}
+
+// ---------- Энгийн хурд хязгаарлагч (нэг серверийн санах ойд) ----------
+const hits = new Map<string, number[]>();
+export function rateLimited(key: string, max: number, windowMs: number): boolean {
+  const now = Date.now();
+  const list = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
+  list.push(now);
+  hits.set(key, list);
+  return list.length > max;
+}
+
+export function clientIp(req: Request): string {
+  return req.headers.get("x-forwarded-for")?.split(",")[0].trim() || req.headers.get("x-real-ip") || "local";
+}

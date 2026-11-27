@@ -1,0 +1,25 @@
+import { json, requireStaff, sendSms, supabaseAdmin, trackingUrl } from "@/lib/server";
+
+/** Админ: захиалгын хянах линкийг хэрэглэгчид SMS-ээр илгээх */
+export async function POST(req: Request) {
+  const staff = await requireStaff(req, ["admin"]);
+  if (staff instanceof Response) return staff;
+
+  const { orderId } = (await req.json().catch(() => ({}))) as { orderId?: string };
+  if (!orderId) return json({ error: "orderId шаардлагатай" }, 400);
+
+  const db = supabaseAdmin();
+  const { data: o } = await db
+    .from("orders")
+    .select("id, code, customer_phone, tracking_token")
+    .eq("id", orderId)
+    .single();
+  if (!o) return json({ error: "Захиалга олдсонгүй" }, 404);
+
+  const text = `Таны ${o.code} захиалгыг хүргэлтэд гаргалаа. Курьерыг газрын зураг дээр хянах: ${trackingUrl(req, o.tracking_token)}`;
+  const result = await sendSms(o.customer_phone, text);
+  if (!result.ok) return json({ error: `SMS илгээгдсэнгүй (${result.info})` }, 502);
+
+  await db.from("orders").update({ sms_sent_at: new Date().toISOString() }).eq("id", o.id);
+  return json({ ok: true, provider: result.info });
+}
