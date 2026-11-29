@@ -1,3 +1,3 @@
-LottieFiles-аас татсан .lottie (эсвэл .json) хөдөлгөөнт зургуудаа энд хийнэ.
-Файлын нэр: loading.lottie, on-the-way.lottie, approaching.lottie, delivered.lottie, empty.lottie
+Хүрлээ аппын хөдөлгөөнт дүрсүүд энд байна. Апп .lottie болон .json форматыг танина.
+Файлын нэр: loading.json, on-the-way.json, approaching.json, delivered.json, empty.json
 Байхгүй бол статик зураг харагдана. Заавар: docs/ASSET-PROMPTS.md

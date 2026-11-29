@@ -1,5 +1,6 @@
-import { clientIp, json, rateLimited, sendSms, supabaseAdmin, trackingUrl } from "@/lib/server";
+import { clientIp, json, linkProblem, rateLimited, sendSms, supabaseAdmin, trackingUrl } from "@/lib/server";
 import { maskPhone, normalizePhone } from "@/lib/phone";
+import { DEMO_ORDER_CODE } from "@/lib/demo";
 
 /**
  * Хэрэглэгч нэвтрэх:
@@ -12,24 +13,26 @@ export async function POST(req: Request) {
   if (rateLimited(`lookup:${ip}`, 10, 60_000)) {
     return json({ error: "Хэт олон оролдлого. 1 минутын дараа дахин оролдоно уу." }, 429);
   }
-  const body = (await req.json().catch(() => ({}))) as { code?: string; phone?: string };
-  const db = supabaseAdmin();
-
-  if (body.code) {
-    const { data, error } = await db.rpc("find_order_by_code", { p_code: String(body.code).slice(0, 20) });
+  // null, массив, тоо гэх мэт буруу JSON ирвэл 500 биш 400 буцаана
+  const raw: unknown = await req.json().catch(() => null);
+  const body = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as { code?: unknown; phone?: unknown };
+  if (typeof body.code === "string" && body.code.trim()) {
+    const code = body.code.trim();
+    if (code.toUpperCase() === DEMO_ORDER_CODE) return json({ token: "demo" });
+    const { data, error } = await supabaseAdmin().rpc("find_order_by_code", { p_code: code.slice(0, 20) });
     if (error) return json({ error: "Хайлт амжилтгүй" }, 500);
     if (!data) return json({ error: "Ийм кодтой захиалга олдсонгүй" }, 404);
     return json({ token: data });
   }
 
-  if (body.phone) {
-    const phone = normalizePhone(String(body.phone));
+  if (typeof body.phone === "string" && body.phone.trim()) {
+    const phone = normalizePhone(body.phone);
     if (!phone) return json({ error: "Утасны дугаар 8 оронтой байх ёстой" }, 400);
     if (rateLimited(`lookup-phone:${phone}`, 1, 60_000)) {
       return json({ error: "Энэ дугаарт саяхан илгээсэн. 1 минутын дараа дахин оролдоно уу." }, 429);
     }
     const since = new Date(Date.now() - 3 * 86400_000).toISOString().slice(0, 10);
-    const { data: orders } = await db
+    const { data: orders } = await supabaseAdmin()
       .from("orders")
       .select("code, tracking_token, status")
       .eq("customer_phone", phone)
@@ -39,7 +42,10 @@ export async function POST(req: Request) {
       .limit(3);
 
     // Захиалга байгаа эсэхийг задруулахгүйн тулд хариу ижил байна
-    if (orders?.length) {
+    const badLink = orders?.length ? linkProblem(trackingUrl(req, orders[0].tracking_token)) : null;
+    if (badLink && (process.env.SMS_PROVIDER || "console") !== "console") {
+      console.warn(`[SMS алгасав] ${badLink}`);
+    } else if (orders?.length) {
       const lines = orders.map((o) => `${o.code}: ${trackingUrl(req, o.tracking_token)}`).join("\n");
       await sendSms(phone, `Хүрлээ: таны захиалга\n${lines}`);
     }

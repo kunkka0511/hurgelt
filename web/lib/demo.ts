@@ -1,6 +1,8 @@
 import type { Order } from "./types";
 import { ubToday } from "./status";
 
+export const DEMO_ORDER_CODE = "ZM-DEMO24";
+
 /** /courier?demo дээр харагдах жишээ захиалгууд (backend-гүй) */
 export function demoOrders(): Order[] {
   const today = ubToday();
@@ -28,7 +30,7 @@ export function demoOrders(): Order[] {
     {
       ...base,
       id: "d1",
-      code: "ZM-DEMO24",
+      code: DEMO_ORDER_CODE,
       customer_name: "Сараа",
       customer_phone: "88001122",
       district: "Баянзүрх",

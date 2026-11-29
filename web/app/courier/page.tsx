@@ -345,11 +345,15 @@ function NextCard({ o, n, me, onPick }: { o: Order; n: number; me: { lat: number
 function RouteMap({ me, heading, stops }: { me: { lat: number; lng: number } | null; heading: number | null; stops: Order[] }) {
   const [route, setRoute] = useState<RouteResult | null>(null);
   const key = stops.map((s) => s.id).join(",");
-  const meRef = useRef(me);
-  meRef.current = me;
+  // Маршрутыг курьер 200 м-ээс илүү хөдлөх бүрд дахин тооцно (10 сек тутам биш)
+  const [anchor, setAnchor] = useState(me);
+  useEffect(() => {
+    if (!me) return;
+    setAnchor((a) => (!a || haversineKm(a, me) > 0.2 ? me : a));
+  }, [me?.lat, me?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const pts = [...(meRef.current ? [meRef.current] : []), ...stops.slice(0, 20).map((s) => ({ lat: s.dest_lat, lng: s.dest_lng }))];
+    const pts = [...(anchor ? [anchor] : []), ...stops.slice(0, 20).map((s) => ({ lat: s.dest_lat, lng: s.dest_lng }))];
     if (pts.length < 2) {
       setRoute(null);
       return;
@@ -357,7 +361,7 @@ function RouteMap({ me, heading, stops }: { me: { lat: number; lng: number } | n
     const ac = new AbortController();
     fetchRoute(pts, ac.signal).then((r) => !ac.signal.aborted && setRoute(r));
     return () => ac.abort();
-  }, [key, !!me]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, anchor?.lat, anchor?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const markers: MapMarker[] = [
     ...stops.map((s, i) => ({

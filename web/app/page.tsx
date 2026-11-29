@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Illo from "@/components/Illo";
 import { MiniDots } from "@/components/Progress";
+import { DEMO_ORDER_CODE } from "@/lib/demo";
 import { getRecent, type RecentOrder } from "@/lib/recent";
 import { STATUS_COLOR, STATUS_LABEL, formatTime } from "@/lib/status";
 
@@ -115,7 +116,7 @@ export default function Home() {
               <span className="hm-pill" style={{ ["--c" as string]: STATUS_COLOR[r.status] }}>{STATUS_LABEL[r.status]}</span>
             </div>
             <MiniDots status={r.status} />
-            <div className="small muted">Сүүлд шалгасан {formatTime(r.at)}</div>
+            <div className="small muted">{r.token === "demo" ? "Жишээ захиалга: хянах хуудас ямар байхыг үзэх" : `Сүүлд шалгасан ${formatTime(r.at)}`}</div>
           </a>
         ))}
       </section>
@@ -125,8 +126,8 @@ export default function Home() {
 
 const DEMO: RecentOrder = {
   token: "demo",
-  code: "ZM-DEMO24",
+  code: DEMO_ORDER_CODE,
   status: "in_transit",
   title: "Ноолууран цамц, Ноосон малгай",
-  at: new Date().toISOString(),
+  at: "",
 };

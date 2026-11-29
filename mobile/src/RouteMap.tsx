@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import MapView, { Marker, Polyline, UrlTile } from "react-native-maps";
 import { OSRM_URL, UB_CENTER } from "./config";
-import { type Order, STATUS_COLOR } from "./status";
+import { type Order, STATUS_COLOR, haversineKm } from "./status";
+
+const REROUTE_KM = 0.2;
 
 type Props = { me: { lat: number; lng: number } | null; stops: Order[] };
 
@@ -11,9 +13,15 @@ export default function RouteMap({ me, stops }: Props) {
   const [line, setLine] = useState<{ latitude: number; longitude: number }[]>([]);
   const [summary, setSummary] = useState<string>("");
   const key = stops.map((s) => s.id).join(",");
+  // Маршрутыг курьер 200 м-ээс илүү хөдлөх бүрд дахин тооцно (10 сек тутам биш)
+  const [anchor, setAnchor] = useState(me);
+  useEffect(() => {
+    if (!me) return;
+    setAnchor((a) => (!a || haversineKm(a, me) > REROUTE_KM ? me : a));
+  }, [me?.lat, me?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const pts = [...(me ? [me] : []), ...stops.slice(0, 20).map((s) => ({ lat: s.dest_lat, lng: s.dest_lng }))];
+    const pts = [...(anchor ? [anchor] : []), ...stops.slice(0, 20).map((s) => ({ lat: s.dest_lat, lng: s.dest_lng }))];
     if (pts.length < 2) {
       setLine([]);
       setSummary("");
@@ -35,7 +43,7 @@ export default function RouteMap({ me, stops }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [key, !!me]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, anchor?.lat, anchor?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <View style={{ flex: 1 }}>

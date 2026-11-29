@@ -119,7 +119,9 @@ export default function NewOrderForm({ couriers, onCreated, order, districts, on
       if (sendSms) {
         const response = await authedFetch("/api/sms", { orderId: data.id }).catch(() => null);
         const sms = await response?.json().catch(() => null);
-        smsText = response?.ok ? (sms?.provider === "console" ? " SMS туршилтын логт бичигдлээ." : " SMS илгээлээ.") : " SMS илгээгдсэнгүй.";
+        smsText = response?.ok
+          ? (sms?.provider === "console" ? " SMS туршилтын логт бичигдлээ." : " SMS илгээлээ.") + (sms?.warning ? ` ⚠ ${sms.warning}` : "")
+          : ` SMS илгээгдсэнгүй.${sms?.error ? ` ${sms.error}` : ""}`;
       }
       setMsg({ ok: true, text: `${data.code} захиалга үүслээ.${smsText}` });
       onCreated(data as Order);

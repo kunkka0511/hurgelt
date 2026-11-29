@@ -6,6 +6,7 @@ import Illo from "@/components/Illo";
 import LottieSlot from "@/components/LottieSlot";
 import StatusStepper from "@/components/StatusStepper";
 import { DotProgress } from "@/components/Progress";
+import { DEMO_ORDER_CODE } from "@/lib/demo";
 import { fetchRoute, formatEta, formatKm, haversineKm, type LatLng, type RouteResult } from "@/lib/geo";
 import { formatPhone } from "@/lib/phone";
 import { ACTIVE_STATUSES, STATUS_COLOR, STATUS_LABEL, clockIn, formatMnt, formatTime, type OrderStatus } from "@/lib/status";
@@ -182,7 +183,9 @@ export default function TrackingView({ token, demo = false }: Props) {
           <a href="/" className="tk-icon" aria-label="Нүүр хуудас">←</a>
           <span className="tk-title">
             Захиалга хянах
-            <span className={`tk-live ${live ? "on" : ""}`}>{live ? "● Шууд" : "○ Холбогдож байна"}</span>
+            <span className={`tk-live ${live && !demo ? "on" : ""} ${demo ? "demo" : ""}`}>
+              {demo ? "Жишээ: жинхэнэ курьер биш" : live ? "● Шууд" : "○ Холбогдож байна"}
+            </span>
           </span>
           <ShareButton token={token} />
         </header>
@@ -532,7 +535,7 @@ function useDemo(demo: boolean, setData: (d: Tracking) => void, setLive: (b: boo
       const near = haversineKm(p, DEMO_DEST) < 1;
       const heading = (Math.atan2(b.lng - a.lng, b.lat - a.lat) * 180) / Math.PI;
       setData({
-        code: "ZM-DEMO24",
+        code: DEMO_ORDER_CODE,
         status: near ? "approaching" : "in_transit",
         customer_name: "Сараа",
         district: "Баянзүрх",

@@ -1,4 +1,4 @@
-import { json, pushToOrder, readDispatchSettings, requireStaff, sendSms, supabaseAdmin, trackingUrl } from "@/lib/server";
+import { json, linkProblem, pushToOrder, readDispatchSettings, requireStaff, sendSms, supabaseAdmin, trackingUrl } from "@/lib/server";
 import { formatSms } from "@/lib/dispatchSettings";
 
 /**
@@ -35,7 +35,9 @@ export async function POST(req: Request) {
       url,
     });
     let sms = false;
-    if (push === 0 && settings?.sms_on_approach) {
+    const badLink = linkProblem(url);
+    if (badLink && (process.env.SMS_PROVIDER || "console") !== "console") console.warn(`[SMS алгасав] ${badLink}`);
+    else if (push === 0 && settings?.sms_on_approach) {
       const result = await sendSms(o.customer_phone, formatSms(settings.approach_sms, o.code, url));
       sms = result.ok && result.info !== "console";
     }

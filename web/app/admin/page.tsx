@@ -260,7 +260,11 @@ function OrdersTab({
     try {
       const r = await authedFetch("/api/sms", { orderId: o.id });
       const d = await r.json().catch(() => ({}));
-      onToast(r.ok ? `${o.code}: ${d.provider === "console" ? "SMS туршилтын логт бичигдлээ" : "SMS илгээлээ"}` : d.error || "SMS алдаа");
+      onToast(
+        r.ok
+          ? `${o.code}: ${d.provider === "console" ? "SMS туршилтын логт бичигдлээ" : "SMS илгээлээ"}${d.warning ? `. ⚠ ${d.warning}` : ""}`
+          : d.error || "SMS алдаа",
+      );
       if (r.ok) onChanged();
     } catch {
       onToast("SMS илгээх хүсэлт амжилтгүй.");

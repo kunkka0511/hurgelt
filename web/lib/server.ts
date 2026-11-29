@@ -42,6 +42,32 @@ export function trackingUrl(req: Request, token: string): string {
   return `${appUrl(req).replace(/\/$/, "")}/t/${token}`;
 }
 
+/**
+ * Хэрэглэгчийн утаснаас нээгдэхгүй линк үү (localhost, гэрийн сүлжээний IP)?
+ * Асуудалтай бол тайлбар буцаана, үгүй бол null.
+ */
+export function linkProblem(url: string): string | null {
+  let host = "";
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return "Хянах линкийн хаяг буруу байна.";
+  }
+  const local =
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host === "0.0.0.0" ||
+    host === "[::1]" ||
+    /^127\./.test(host) ||
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+  return local
+    ? `Хянах линк ${host} хаягтай тул хэрэглэгчийн утаснаас нээгдэхгүй. Вэбийг интернэтэд байршуулаад web/.env.local дотор NEXT_PUBLIC_APP_URL-д нийтийн хаягаа (жишээ: https://hurlee.mn) бичнэ үү.`
+    : null;
+}
+
 export const dispatchColumns = "districts, tracking_sms, approach_sms, sms_on_approach";
 
 export async function readDispatchSettings(allowMissingTable = false): Promise<DispatchSettings> {

@@ -518,3 +518,4 @@ button.admin-metric:hover, button.admin-metric:focus-visible { border-color: var
 .cr-done { display: flex; flex-direction: column; gap: 10px; }
 .cr-done-row { display: flex; gap: 10px; align-items: flex-start; }
 .cr .route-wrap { min-height: calc(100dvh - 200px); border-radius: 22px; overflow: hidden; }
+.tk-live.demo { color: var(--brand-ink); background: var(--brand-soft); padding: 1px 8px; border-radius: 999px; margin-top: 2px; }
