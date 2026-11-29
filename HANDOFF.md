@@ -1,5 +1,24 @@
 # Handoff: "Хүргэлт" delivery tracking app (Mongolia)
 
+## Latest update — 2026-11-29 (supersedes setup status below)
+
+- Supabase project **hurgelt**, ref `cifqfwbidaomluhropyr`, Singapore, created and healthy.
+- All three migrations in `supabase/migrations/` were executed successfully via SQL Editor, including `20261130000000_products_note.sql` added concurrently by other work. Installation snippets were saved privately; CLI migration history was not populated by this manual installation.
+- `web/.env.local` and `mobile/.env` are configured with existing modern publishable/secret keys. Never print these files or keys. The server secret exists only in the web env file. Old env variable names remain supported in code.
+- VAPID keys generated locally and stored in the web env. SMS remains `console`; what3words is not configured. Production domain/HTTPS and a real SMS provider remain pending.
+- Mobile API URL is `http://192.168.1.13:3100` (current Ethernet address). The phone must be on the same LAN; update if DHCP changes. Public web APP_URL and Supabase Auth Site URL remain `http://localhost:3100` for local development.
+- Public signups disabled; anonymous sign-in and manual linking remain disabled; email confirmation remains enabled.
+- Explicit table grants, private proofs bucket (10 MiB, JPEG/PNG/WebP), server-only code lookup, fixed function search paths, and inactive courier RLS enforcement added.
+- Fixed NULL authorization bypass in `complete_delivery`; NULL coordinates now rejected in `push_location`.
+- `npm run supabase:check` passed against the real project: all five server table accesses, denied anonymous table access, public tracking RPC, denied public code lookup/location writes, private storage, public Realtime subscription. Restricted sandbox networking fails; the check passed with network-enabled execution.
+- `supabase/tests/access_and_delivery.sql` passed on the real database: courier isolation, role-less authorization, product tracking payload, token-authorized customer notes (invalid token, length and delivered-order protection), location validation, automatic approaching status, proof/cash validation, delivery completion, four-event audit trail, admin report and courier deactivation. All fixtures rolled back; no test users or orders persist.
+- Product images are intentionally public in the `products` bucket (5 MiB, JPEG/PNG/WebP), with admin-only upload/update/delete policies; customer notes use a token-authorized RPC. The user explicitly approved this additional access before deployment.
+- Web typecheck and production build passed; mobile TypeScript passed. Mobile has no configured lint script.
+- **No real app admin user exists yet.** User must choose their app admin email/password and create the account in Authentication → Users → Add user; then grant that specific user the admin role. Do not confuse the Supabase dashboard owner account with the app login.
+- Actual staff sign-in, uploaded proof files, browser geolocation, push delivery, SMS delivery and a physical phone have not been tested end-to-end.
+
+---
+
 Written for another AI assistant taking over this work. All UI text is Mongolian (Cyrillic) and the design is mobile-first. Code comments are mostly Mongolian.
 
 ## 1. What the user asked for

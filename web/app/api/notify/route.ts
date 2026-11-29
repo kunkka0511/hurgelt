@@ -1,4 +1,5 @@
-import { json, pushToOrder, requireStaff, sendSms, supabaseAdmin, trackingUrl } from "@/lib/server";
+import { json, pushToOrder, readDispatchSettings, requireStaff, sendSms, supabaseAdmin, trackingUrl } from "@/lib/server";
+import { formatSms } from "@/lib/dispatchSettings";
 
 /**
  * "Ойртож байна" мэдэгдэл. push_location RPC ойртсон захиалгуудын id-г буцаахад
@@ -12,6 +13,7 @@ export async function POST(req: Request) {
   if (!Array.isArray(orderIds) || orderIds.length === 0) return json({ error: "orderIds шаардлагатай" }, 400);
 
   const db = supabaseAdmin();
+  const settings = await readDispatchSettings(true).catch(() => null);
   const results: { id: string; push: number; sms: boolean }[] = [];
 
   for (const id of orderIds.slice(0, 20)) {
@@ -28,13 +30,14 @@ export async function POST(req: Request) {
 
     const url = trackingUrl(req, o.tracking_token);
     const push = await pushToOrder(o.id, {
-      title: "Курьер ойртож байна",
-      body: `${o.code} захиалга тань удахгүй хүргэгдэнэ. Утсаа ойрхон байлгана уу.`,
+      title: "Хүрлээ: курьер ойртлоо",
+      body: `${o.code} захиалга тань хэдхэн минутад ирнэ. Утсаа ойрхон байлгаарай.`,
       url,
     });
     let sms = false;
-    if (push === 0 && process.env.SMS_ON_APPROACH === "1") {
-      sms = (await sendSms(o.customer_phone, `Курьер ойртож байна (${o.code}). Хянах: ${url}`)).ok;
+    if (push === 0 && settings?.sms_on_approach) {
+      const result = await sendSms(o.customer_phone, formatSms(settings.approach_sms, o.code, url));
+      sms = result.ok && result.info !== "console";
     }
     results.push({ id: o.id, push, sms });
   }

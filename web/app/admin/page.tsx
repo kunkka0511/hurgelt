@@ -1,8 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Map, { type MapMarker } from "@/components/Map";
 import NewOrderForm from "@/components/admin/NewOrderForm";
+import Overview, { needsCourier, type OrderFilter } from "@/components/admin/Overview";
+import SettingsPanel from "@/components/admin/SettingsPanel";
+import CourierDetailsForm from "@/components/admin/CourierDetailsForm";
+import type { DispatchSettings, Integration } from "@/lib/dispatchSettings";
 import { formatPhone } from "@/lib/phone";
 import {
   ACTIVE_STATUSES,
@@ -15,16 +19,18 @@ import {
   type OrderStatus,
 } from "@/lib/status";
 import { authedFetch, errorText, supabase } from "@/lib/supabase";
-import { orderAddress, type Order } from "@/lib/types";
+import { orderAddress, productsSummary, type Order } from "@/lib/types";
 import { useStaff, type Profile } from "@/lib/useStaff";
 
-type Tab = "orders" | "new" | "map" | "report" | "couriers";
+type Tab = "overview" | "orders" | "new" | "map" | "report" | "couriers" | "settings";
 const TABS: { id: Tab; label: string }[] = [
+  { id: "overview", label: "Тойм" },
   { id: "orders", label: "Захиалга" },
   { id: "new", label: "+ Шинэ" },
   { id: "map", label: "Газрын зураг" },
   { id: "report", label: "Тайлан" },
   { id: "couriers", label: "Курьер" },
+  { id: "settings", label: "Тохиргоо" },
 ];
 
 const ONLINE_MS = 2 * 60_000;
@@ -32,22 +38,68 @@ const isOnline = (c: Profile) => !!c.last_seen_at && Date.now() - new Date(c.las
 
 export default function AdminPage() {
   const { profile, signOut } = useStaff("admin");
-  const [tab, setTab] = useState<Tab>("orders");
+  const [tab, setTab] = useState<Tab>("overview");
   const [date, setDate] = useState(ubToday());
   const [orders, setOrders] = useState<Order[]>([]);
   const [couriers, setCouriers] = useState<Profile[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
+  const [orderSelection, setOrderSelection] = useState<{ filter: OrderFilter; id?: string }>({ filter: "all" });
+  const [editingOrder, setEditingOrder] = useState<Order>();
+  const [settings, setSettings] = useState<DispatchSettings | null>(null);
+  const [integrations, setIntegrations] = useState<Integration[]>([]);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [realtime, setRealtime] = useState<Integration["state"]>("unavailable");
+  const requestSequence = useRef(0);
 
   const loadOrders = useCallback(async () => {
-    const { data, error } = await supabase().from("orders").select("*").eq("delivery_date", date).order("created_at", { ascending: false });
-    if (error) setToast(error.message);
-    else setOrders(data as Order[]);
+    const request = ++requestSequence.current;
+    const ordersForDate: Order[] = [];
+    const pageSize = 500;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase().from("orders").select("*").eq("delivery_date", date)
+        .order("created_at", { ascending: false }).order("id").range(offset, offset + pageSize - 1);
+      if (request !== requestSequence.current) return;
+      if (error) {
+        setOrdersError("Захиалгын мэдээлэл ачаалж чадсангүй.");
+        setOrdersLoading(false);
+        return;
+      }
+      ordersForDate.push(...data as Order[]);
+      if (data.length < pageSize) break;
+    }
+    setOrders(ordersForDate);
+    setOrdersError(null);
+    setOrdersLoading(false);
   }, [date]);
 
   const loadCouriers = useCallback(async () => {
-    const { data } = await supabase().from("profiles").select("*").eq("role", "courier").order("full_name");
-    setCouriers((data ?? []) as Profile[]);
+    const { data, error } = await supabase().from("profiles").select("*").eq("role", "courier").order("full_name");
+    if (error) setToast("Курьерын мэдээлэл ачаалж чадсангүй.");
+    else setCouriers(data as Profile[]);
   }, []);
+
+  const loadSettings = useCallback(async () => {
+    setSettingsLoading(true);
+    setSettingsError(null);
+    try {
+      const response = await authedFetch("/api/admin/settings", undefined, "GET");
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error);
+      setSettings(body.settings);
+      setIntegrations(body.integrations);
+    } catch (cause) {
+      setSettingsError(errorText(cause));
+    } finally {
+      setSettingsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (profile) loadSettings();
+  }, [profile, loadSettings]);
 
   useEffect(() => {
     if (!profile) return;
@@ -64,7 +116,7 @@ export default function AdminPage() {
         setCouriers((list) => list.map((c) => (c.id === (p as Profile).id ? (p as Profile) : c)));
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => loadOrders())
-      .subscribe();
+      .subscribe((status) => setRealtime(status === "SUBSCRIBED" ? "connected" : "unavailable"));
     const tick = setInterval(() => setCouriers((l) => [...l]), 30_000); // онлайн төлөв шинэчлэх
     return () => {
       supabase().removeChannel(ch);
@@ -79,42 +131,81 @@ export default function AdminPage() {
   }, [toast]);
 
   if (!profile) return <main className="page center"><div className="spinner" /></main>;
+  const unassigned = orders.filter(needsCourier).length;
+  const openOrders = (filter: OrderFilter, id?: string) => {
+    setEditingOrder(undefined);
+    setOrderSelection({ filter, id });
+    setTab("orders");
+  };
+  const openTab = (next: Tab) => {
+    if (next === "orders") return openOrders("all");
+    setEditingOrder(undefined);
+    setTab(next);
+  };
+  const selectDate = (value: string) => {
+    if (!value || date === value) return;
+    requestSequence.current++;
+    setOrdersLoading(true);
+    setDate(value);
+  };
 
   return (
     <main className="app admin">
       <header className="topbar">
         <div>
-          <div className="topbar-title">Дэлгүүрийн самбар</div>
+          <div className="topbar-title">Хүрлээ · Самбар</div>
           <div className="small muted-inv">{profile.full_name}</div>
         </div>
         <button className="duty" onClick={signOut}>Гарах</button>
       </header>
-      <nav className="tabs scroll">
+      <nav className="tabs scroll" aria-label="Админ самбар">
         {TABS.map((t) => (
-          <button key={t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>{t.label}</button>
+          <button key={t.id} className={tab === t.id ? "on" : ""} aria-current={tab === t.id ? "page" : undefined} onClick={() => openTab(t.id)}>
+            {t.label}
+            {t.id === "orders" && unassigned > 0 && (
+              <span className="count-badge" aria-label={`${unassigned} хуваарилаагүй`}>{unassigned}</span>
+            )}
+          </button>
         ))}
       </nav>
 
-      {(tab === "orders" || tab === "report") && (
+      {(tab === "overview" || tab === "orders" || tab === "map" || tab === "report") && (
         <div className="date-bar">
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Огноо" />
-          {date !== ubToday() && <button className="link small" onClick={() => setDate(ubToday())}>Өнөөдөр</button>}
+          <input type="date" value={date} onChange={(e) => selectDate(e.target.value)} aria-label="Хүргэх огноо" />
+          {date !== ubToday() && <button className="link small" onClick={() => selectDate(ubToday())}>Өнөөдөр</button>}
         </div>
       )}
 
-      {tab === "orders" && <OrdersTab orders={orders} couriers={couriers} onToast={setToast} onChanged={loadOrders} />}
+      {tab === "overview" && <Overview date={date} orders={orders} online={couriers.filter((c) => c.is_active && isOnline(c)).length} loading={ordersLoading} error={ordersError} onRetry={loadOrders} onOrders={openOrders} onMap={() => openTab("map")} onNew={() => openTab("new")} />}
+      {tab === "orders" && (ordersLoading || ordersError
+        ? <div className="list"><div className={ordersError ? "notice err" : "notice"}>{ordersError ?? "Захиалга ачаалж байна…"} {ordersError && <button className="link" onClick={loadOrders}>Дахин оролдох</button>}</div></div>
+        : <OrdersTab key={`${orderSelection.filter}:${orderSelection.id ?? ""}`} selection={orderSelection} orders={orders} couriers={couriers} onToast={setToast} onChanged={loadOrders} onEdit={(order) => { setEditingOrder(order); setTab("new"); }} />)}
       {tab === "new" && (
         <NewOrderForm
+          key={editingOrder?.id ?? "new"}
           couriers={couriers}
+          districts={settings?.districts}
+          order={editingOrder}
+          onCancel={editingOrder ? () => openOrders("all", editingOrder.id) : undefined}
           onCreated={(o) => {
+            if (editingOrder) {
+              setToast(`${o.code} шинэчлэгдлээ`);
+              if (o.delivery_date === date) loadOrders();
+              else selectDate(o.delivery_date);
+              openOrders("all", o.id);
+              return;
+            }
             setToast(`${o.code} үүслээ`);
             if (o.delivery_date === date) loadOrders();
           }}
         />
       )}
-      {tab === "map" && <FleetTab couriers={couriers} orders={orders} />}
+      {tab === "map" && <FleetTab couriers={couriers} orders={ordersLoading || ordersError ? [] : orders} />}
       {tab === "report" && <ReportTab date={date} />}
       {tab === "couriers" && <CouriersTab couriers={couriers} onChanged={loadCouriers} onToast={setToast} />}
+      {tab === "settings" && (settingsLoading ? <div className="list">Тохиргоо ачаалж байна…</div>
+        : settingsError || !settings ? <div className="list"><div className="notice err" role="alert">{settingsError ?? "Тохиргоог уншиж чадсангүй."} <button className="link" onClick={loadSettings}>Дахин оролдох</button></div></div>
+        : <SettingsPanel settings={settings} integrations={integrations} realtime={realtime} onSaved={setSettings} onRefresh={loadSettings} />)}
       {toast && <div className="toast" role="status">{toast}</div>}
     </main>
   );
@@ -122,22 +213,26 @@ export default function AdminPage() {
 
 // ---------------------------------------------------------------------
 function OrdersTab({
+  selection,
   orders,
   couriers,
   onToast,
   onChanged,
+  onEdit,
 }: {
+  selection: { filter: OrderFilter; id?: string };
   orders: Order[];
   couriers: Profile[];
   onToast: (s: string) => void;
   onChanged: () => void;
+  onEdit: (order: Order) => void;
 }) {
-  const [filter, setFilter] = useState<"all" | "unassigned" | "active" | "delivered">("all");
+  const [filter, setFilter] = useState<OrderFilter>(selection.filter);
   const [q, setQ] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(selection.id ?? null);
 
   const list = orders.filter((o) => {
-    if (filter === "unassigned" && o.courier_id) return false;
+    if (filter === "unassigned" && !needsCourier(o)) return false;
     if (filter === "active" && !ACTIVE_STATUSES.includes(o.status)) return false;
     if (filter === "delivered" && o.status !== "delivered") return false;
     if (q) {
@@ -162,10 +257,14 @@ function OrdersTab({
     else onChanged();
   };
   const sms = async (o: Order) => {
-    const r = await authedFetch("/api/sms", { orderId: o.id });
-    const d = await r.json().catch(() => ({}));
-    onToast(r.ok ? `${o.code}: SMS илгээлээ` : d.error || "SMS алдаа");
-    if (r.ok) onChanged();
+    try {
+      const r = await authedFetch("/api/sms", { orderId: o.id });
+      const d = await r.json().catch(() => ({}));
+      onToast(r.ok ? `${o.code}: ${d.provider === "console" ? "SMS туршилтын логт бичигдлээ" : "SMS илгээлээ"}` : d.error || "SMS алдаа");
+      if (r.ok) onChanged();
+    } catch {
+      onToast("SMS илгээх хүсэлт амжилтгүй.");
+    }
   };
   const copyLink = (o: Order) => {
     navigator.clipboard?.writeText(`${location.origin}/t/${o.tracking_token}`);
@@ -177,14 +276,22 @@ function OrdersTab({
     else window.open(data.signedUrl, "_blank");
   };
 
+  const waiting = orders.filter(needsCourier).length;
+
   return (
     <div className="list">
+      {waiting > 0 && filter !== "unassigned" && (
+        <div className="alert-bar" role="status">
+          <span>{waiting} захиалга курьер хүлээж байна</span>
+          <button className="btn btn-outline sm" onClick={() => setFilter("unassigned")}>Харах</button>
+        </div>
+      )}
       <div className="filters">
         <input className="grow" placeholder="Хайх: код, нэр, утас" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="chips">
           {([["all", "Бүгд"], ["unassigned", "Хуваарилаагүй"], ["active", "Замд"], ["delivered", "Хүргэсэн"]] as const).map(([k, l]) => (
             <button key={k} className={`fchip ${filter === k ? "on" : ""}`} onClick={() => setFilter(k)}>
-              {l} ({orders.filter((o) => k === "all" || (k === "unassigned" ? !o.courier_id : k === "active" ? ACTIVE_STATUSES.includes(o.status) : o.status === "delivered")).length})
+              {l} ({orders.filter((o) => k === "all" || (k === "unassigned" ? needsCourier(o) : k === "active" ? ACTIVE_STATUSES.includes(o.status) : o.status === "delivered")).length})
             </button>
           ))}
         </div>
@@ -200,6 +307,15 @@ function OrdersTab({
             </div>
             <span className="chip" style={{ background: STATUS_COLOR[o.status] }}>{STATUS_LABEL[o.status]}</span>
           </div>
+          {o.products?.length > 0 && (
+            <div className="row gap small">
+              {o.products.slice(0, 4).map((p, i) =>
+                p.image ? <img key={i} src={p.image} alt={p.name} className="product-img" style={{ width: 32, height: 32, borderRadius: 8 }} /> : null,
+              )}
+              <span className="muted grow">{productsSummary(o.products)}</span>
+            </div>
+          )}
+          {o.customer_note && <div className="cust-note">✎ Хэрэглэгч: {o.customer_note}</div>}
           <div className="row gap wrap">
             <select className="grow" value={o.courier_id ?? ""} onChange={(e) => assign(o, e.target.value)} disabled={o.status === "delivered"} aria-label="Курьер хуваарилах">
               <option value="">— Курьер сонгох —</option>
@@ -212,7 +328,8 @@ function OrdersTab({
           </div>
           {open === o.id && (
             <div className="order-more">
-              {o.items && <div className="small">📦 {o.items}</div>}
+              {o.status !== "delivered" && o.status !== "cancelled" && <button type="button" className="btn btn-outline sm" onClick={() => onEdit(o)}>Захиалга засах</button>}
+              {!o.products?.length && o.items && <div className="small">📦 {o.items}</div>}
               <div className="small">Нийт: {formatMnt(o.total_amount)} · Бэлнээр: {formatMnt(o.cash_due)}</div>
               {o.status === "delivered" && (
                 <div className="small">
@@ -418,6 +535,7 @@ function CouriersTab({ couriers, onChanged, onToast }: { couriers: Profile[]; on
   const [f, setF] = useState({ full_name: "", email: "", password: "", phone: "", vehicle: "", plate: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
 
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -439,13 +557,13 @@ function CouriersTab({ couriers, onChanged, onToast }: { couriers: Profile[]; on
 
   return (
     <div className="list">
-      {couriers.map((c) => (
+      {couriers.map((c) => editing === c.id ? <CourierDetailsForm key={c.id} courier={c} onCancel={() => setEditing(null)} onSaved={(name) => { setEditing(null); onToast(`${name}: мэдээлэл хадгалагдлаа`); onChanged(); }} /> : (
         <div key={c.id} className="card row between">
           <div>
             <b>{c.full_name}</b> {!c.is_active && <span className="chip" style={{ background: "#94a3b8" }}>Идэвхгүй</span>}
             <div className="small muted">{formatPhone(c.phone)} · {[c.vehicle, c.plate].filter(Boolean).join(", ") || "—"}</div>
           </div>
-          <button className="btn btn-outline sm" onClick={() => toggle(c)}>{c.is_active ? "Түр хаах" : "Идэвхжүүлэх"}</button>
+          <div className="row gap wrap"><button className="btn btn-outline sm" onClick={() => setEditing(c.id)}>Засах</button><button className="btn btn-outline sm" onClick={() => toggle(c)}>{c.is_active ? "Түр хаах" : "Идэвхжүүлэх"}</button></div>
         </div>
       ))}
       <form className="card" onSubmit={add}>

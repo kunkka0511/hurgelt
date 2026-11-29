@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import webpush from "web-push";
+import { APPROACH_SMS, TRACKING_SMS, type DispatchSettings } from "./dispatchSettings";
 
 let admin: SupabaseClient | null = null;
 
@@ -8,8 +9,8 @@ let admin: SupabaseClient | null = null;
 export function supabaseAdmin(): SupabaseClient {
   if (!admin) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!url || !key) throw new Error("SUPABASE_SERVICE_ROLE_KEY тохируулаагүй");
+    const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !key) throw new Error("SUPABASE_SECRET_KEY тохируулаагүй");
     admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   }
   return admin;
@@ -38,7 +39,20 @@ export function appUrl(req: Request): string {
 }
 
 export function trackingUrl(req: Request, token: string): string {
-  return `${appUrl(req)}/t/${token}`;
+  return `${appUrl(req).replace(/\/$/, "")}/t/${token}`;
+}
+
+export const dispatchColumns = "districts, tracking_sms, approach_sms, sms_on_approach";
+
+export async function readDispatchSettings(allowMissingTable = false): Promise<DispatchSettings> {
+  const { data, error } = await supabaseAdmin().from("dispatch_settings").select(dispatchColumns).eq("id", 1).maybeSingle();
+  if (error && !(allowMissingTable && ["PGRST205", "42P01"].includes(error.code))) throw error;
+  return data ?? {
+    districts: null,
+    tracking_sms: TRACKING_SMS,
+    approach_sms: APPROACH_SMS,
+    sms_on_approach: process.env.SMS_ON_APPROACH === "1",
+  };
 }
 
 // ---------- SMS ----------

@@ -10,12 +10,12 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
 };
 
 export const STATUS_COLOR: Record<OrderStatus, string> = {
-  created: "#64748b",
-  left_warehouse: "#7c3aed",
-  in_transit: "#2563eb",
-  approaching: "#ea580c",
-  delivered: "#16a34a",
-  cancelled: "#dc2626",
+  created: "#8a93a6",
+  left_warehouse: "#7c5ce0",
+  in_transit: "#2f6fed",
+  approaching: "#f26a1b",
+  delivered: "#1f9d55",
+  cancelled: "#d64545",
 };
 
 export const ACTIVE: OrderStatus[] = ["left_warehouse", "in_transit", "approaching"];
@@ -23,6 +23,11 @@ export const ACTIVE: OrderStatus[] = ["left_warehouse", "in_transit", "approachi
 export function nextStatus(s: OrderStatus): OrderStatus | null {
   return s === "created" ? "left_warehouse" : s === "left_warehouse" ? "in_transit" : s === "in_transit" ? "approaching" : null;
 }
+
+export type Product = { name: string; qty: number; price?: number | null; image?: string | null; weight_kg?: number | null };
+
+export const productsSummary = (list: Product[] | null | undefined) =>
+  (list ?? []).map((p) => `${p.name}${p.qty > 1 ? ` ×${p.qty}` : ""}`).join(", ");
 
 export type Order = {
   id: string;
@@ -36,6 +41,8 @@ export type Order = {
   dest_lat: number;
   dest_lng: number;
   items: string | null;
+  products: Product[] | null;
+  customer_note: string | null;
   note: string | null;
   cash_due: number;
   status: OrderStatus;

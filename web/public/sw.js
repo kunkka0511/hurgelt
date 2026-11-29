@@ -1,6 +1,6 @@
 // Web Push: "Курьер ойртож байна"
 self.addEventListener("push", (event) => {
-  let data = { title: "Хүргэлт", body: "", url: "/" };
+  let data = { title: "Хүрлээ", body: "", url: "/" };
   try { data = { ...data, ...event.data.json() }; } catch (e) {}
   event.waitUntil(
     self.registration.showNotification(data.title, {

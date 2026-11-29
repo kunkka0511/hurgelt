@@ -307,7 +307,7 @@ begin
   if public.my_role() is distinct from 'courier' then
     raise exception 'Зөвхөн курьер байршил илгээнэ' using errcode = '42501';
   end if;
-  if p_lat not between 41 and 52.5 or p_lng not between 87 and 120 then
+  if p_lat is null or p_lng is null or p_lat not between 41 and 52.5 or p_lng not between 87 and 120 then
     raise exception 'Монголын нутаг дэвсгэрээс гадуур байршил' using errcode = '22023';
   end if;
 
@@ -385,7 +385,7 @@ declare
 begin
   select * into o from public.orders where id = p_order for update;
   if not found then raise exception 'Захиалга олдсонгүй' using errcode = 'P0002'; end if;
-  if not (public.is_admin() or (public.my_role() = 'courier' and o.courier_id = auth.uid())) then
+  if not coalesce(public.is_admin() or (public.my_role() = 'courier' and o.courier_id = auth.uid()), false) then
     raise exception 'Эрх хүрэхгүй' using errcode = '42501';
   end if;
   if o.status in ('delivered', 'cancelled') then

@@ -15,8 +15,12 @@ import {
   ubToday,
 } from "@/lib/status";
 import { authedFetch, errorText, supabase } from "@/lib/supabase";
-import { orderAddress, type Order } from "@/lib/types";
+import SwipeButton from "@/components/SwipeButton";
+import Illo from "@/components/Illo";
+import { DotProgress, MiniDots } from "@/components/Progress";
+import { orderAddress, productsSummary, productsTotalQty, type Order } from "@/lib/types";
 import { useLocationSender } from "@/lib/useLocationSender";
+import { demoOrders } from "@/lib/demo";
 import { useStaff } from "@/lib/useStaff";
 
 export default function CourierPage() {
@@ -25,8 +29,10 @@ export default function CourierPage() {
   const [tab, setTab] = useState<"list" | "map">("list");
   const [onDuty, setOnDuty] = useState(false);
   const [delivering, setDelivering] = useState<Order | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const loc = useLocationSender(onDuty);
+  const demo = profile?.id === "demo";
+  const loc = useLocationSender(onDuty && !demo);
 
   useEffect(() => {
     try {
@@ -43,6 +49,10 @@ export default function CourierPage() {
 
   const load = useCallback(async () => {
     if (!profile) return;
+    if (profile.id === "demo") {
+      setOrders((prev) => (prev.length ? prev : demoOrders()));
+      return;
+    }
     const today = ubToday();
     const { data, error } = await supabase()
       .from("orders")
@@ -59,6 +69,7 @@ export default function CourierPage() {
   useEffect(() => {
     if (!profile) return;
     load();
+    if (profile.id === "demo") return;
     const ch = supabase()
       .channel(`courier-orders-${profile.id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `courier_id=eq.${profile.id}` }, () => load())
@@ -90,6 +101,11 @@ export default function CourierPage() {
   const advance = async (o: Order) => {
     const next = nextCourierStatus(o.status);
     if (!next) return;
+    if (demo) {
+      setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, status: next } : x)));
+      setToast(`${o.code}: ${STATUS_LABEL[next]}`);
+      return;
+    }
     const { error } = await supabase().rpc("set_order_status", { p_order: o.id, p_status: next });
     if (error) setToast(error.message);
     else {
@@ -102,54 +118,94 @@ export default function CourierPage() {
 
   if (!profile) return <main className="page center"><div className="spinner" /></main>;
 
+  // Одоогийн хүргэлт: курьерын сонгосон, эсвэл замд байгаа эхний, эсвэл дарааллын эхнийх
+  const current =
+    active.find((o) => o.id === focusId) ?? active.find((o) => ACTIVE_STATUSES.includes(o.status)) ?? active[0] ?? null;
+  const rest = active.filter((o) => o.id !== current?.id);
+  const cashInHand = done.reduce((n, o) => n + (o.cash_collected ? Number(o.cash_amount) || 0 : 0), 0);
+  const locText = onDuty
+    ? loc.error
+      ? `⚠ ${loc.error}`
+      : loc.lastSentAt
+        ? `Байршил илгээсэн ${formatTime(loc.lastSentAt.toISOString())}`
+        : "Байршил тодорхойлж байна…"
+    : "Ажилд гараагүй: хэрэглэгч таныг харахгүй";
+
   return (
-    <main className="app">
-      <header className="topbar">
-        <div>
-          <div className="topbar-title">{profile.full_name || "Курьер"}</div>
-          <div className="small muted-inv">
-            {onDuty
-              ? loc.error
-                ? `⚠ ${loc.error}`
-                : loc.lastSentAt
-                  ? `Байршил илгээсэн ${formatTime(loc.lastSentAt.toISOString())}`
-                  : "Байршил тодорхойлж байна…"
-              : "Ажилд гараагүй"}
+    <main className="cr">
+      <header className="cr-top">
+        <div className="cr-hello">
+          <div className="tk-ava">{(profile.full_name || "К").slice(0, 1)}</div>
+          <div style={{ minWidth: 0 }}>
+            <div className="small muted">Сайн уу,</div>
+            <div className="cr-name">{profile.full_name || "Курьер"}</div>
           </div>
         </div>
-        <button className={`duty ${onDuty ? "on" : ""}`} onClick={toggleDuty} aria-pressed={onDuty}>
-          {onDuty ? "● Ажилд" : "Ажил эхлэх"}
+        <button className={`cr-duty ${onDuty ? "on" : ""}`} onClick={toggleDuty} aria-pressed={onDuty}>
+          <span className="cr-duty-dot" />
+          {onDuty ? "Ажилд" : "Ажил эхлэх"}
         </button>
       </header>
+      <div className={`cr-loc ${onDuty && !loc.error ? "on" : ""}`}>{locText}</div>
 
-      <div className="tabs">
-        <button className={tab === "list" ? "on" : ""} onClick={() => setTab("list")}>Захиалга ({active.length})</button>
-        <button className={tab === "map" ? "on" : ""} onClick={() => setTab("map")}>Маршрут</button>
+      <div className="seg cr-seg" role="tablist">
+        <button role="tab" aria-selected={tab === "list"} className={tab === "list" ? "on" : ""} onClick={() => setTab("list")}>
+          Захиалга ({active.length})
+        </button>
+        <button role="tab" aria-selected={tab === "map"} className={tab === "map" ? "on" : ""} onClick={() => setTab("map")}>
+          Маршрут
+        </button>
       </div>
 
       {tab === "list" ? (
-        <div className="list">
-          {active.length === 0 && <div className="empty card">Өнөөдөр хүргэх захиалга алга 🎉</div>}
-          {active.map((o, i) => (
-            <OrderCard key={o.id} o={o} n={i + 1} me={me} onAdvance={() => advance(o)} onDeliver={() => setDelivering(o)} />
-          ))}
-          {done.length > 0 && (
-            <>
-              <h3 className="section-title">Хүргэсэн ({done.length})</h3>
-              {done.map((o) => (
-                <div key={o.id} className="card order done">
-                  <div className="row between">
-                    <b>{o.code}</b>
-                    <span className="small muted">{formatTime(o.delivered_at)}</span>
-                  </div>
-                  <div className="small muted">{o.customer_name} · {orderAddress(o)}</div>
-                  {o.cash_collected && <div className="small">💵 {formatMnt(o.cash_amount)} авсан</div>}
-                  {!o.cash_collected && o.cash_note && <div className="small">📝 {o.cash_note}</div>}
-                </div>
-              ))}
-            </>
+        <div className="cr-body">
+          {current ? (
+            <CurrentCard o={current} me={me} onAdvance={() => advance(current)} onDeliver={() => setDelivering(current)} />
+          ) : (
+            <div className="card empty">
+              <Illo name="delivered" size={110} />
+              <b>Өнөөдрийн хүргэлт дууслаа</b>
+              <span className="small muted">Шинэ захиалга хуваарилагдмагц энд гарч ирнэ.</span>
+            </div>
           )}
-          <button className="btn btn-ghost wide" onClick={signOut}>Гарах</button>
+
+          <div className="cr-stats">
+            <div><b>{done.length}/{orders.length}</b><span>Хүргэсэн</span></div>
+            <div><b>{formatMnt(cashInHand)}</b><span>Гарт байгаа</span></div>
+            <div><b>{active.length}</b><span>Үлдсэн</span></div>
+          </div>
+
+          {rest.length > 0 && (
+            <section className="hm-recent">
+              <div className="section-head">
+                <h2 className="section-title">Дараагийн хүргэлтүүд</h2>
+                <span className="small muted">Дарж сонгоно</span>
+              </div>
+              {rest.map((o, i) => (
+                <NextCard key={o.id} o={o} n={i + 2} me={me} onPick={() => { setFocusId(o.id); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+              ))}
+            </section>
+          )}
+
+          {done.length > 0 && (
+            <details className="tk-details">
+              <summary>Хүргэсэн ({done.length})</summary>
+              <div className="cr-done">
+                {done.map((o) => (
+                  <div key={o.id} className="cr-done-row">
+                    <span className="hm-pill" style={{ ["--c" as string]: STATUS_COLOR.delivered }}>{formatTime(o.delivered_at)}</span>
+                    <div className="grow" style={{ minWidth: 0 }}>
+                      <b>{o.code}</b> <span className="small muted">{o.customer_name}</span>
+                      <div className="small muted">
+                        {o.cash_collected ? `💵 ${formatMnt(o.cash_amount)} авсан` : o.cash_note ? `📝 ${o.cash_note}` : "Төлбөргүй"}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+          <button className="btn btn-ghost wide" onClick={demo ? () => location.assign("/") : signOut}>Гарах</button>
         </div>
       ) : (
         <RouteMap me={me} heading={loc.position?.heading ?? null} stops={active} />
@@ -158,10 +214,22 @@ export default function CourierPage() {
       {delivering && (
         <DeliverySheet
           o={delivering}
+          demo={demo}
           onClose={() => setDelivering(null)}
           onDone={() => {
+            if (demo) {
+              const id = delivering.id;
+              setOrders((list) =>
+                list.map((x) =>
+                  x.id === id
+                    ? { ...x, status: "delivered", delivered_at: new Date().toISOString(), cash_collected: Number(x.cash_due) > 0, cash_amount: x.cash_due }
+                    : x,
+                ),
+              );
+            }
             setDelivering(null);
-            setToast("Хүргэлт баталгаажлаа ✓");
+            setFocusId(null);
+            setToast("Хүрлээ! Хүргэлт баталгаажлаа ✓");
             load();
           }}
         />
@@ -171,54 +239,106 @@ export default function CourierPage() {
   );
 }
 
-function OrderCard({
+/** Бараан "Одоогийн хүргэлт" карт: бүх үйлдэл нэг дор */
+function CurrentCard({
   o,
-  n,
   me,
   onAdvance,
   onDeliver,
 }: {
   o: Order;
-  n: number;
   me: { lat: number; lng: number } | null;
   onAdvance: () => void;
   onDeliver: () => void;
 }) {
   const next = nextCourierStatus(o.status);
   const dist = me ? haversineKm(me, { lat: o.dest_lat, lng: o.dest_lng }) * 1.35 : null;
+  const thumbs = (o.products ?? []).filter((p) => p.image).slice(0, 3);
   return (
-    <article className="card order">
-      <div className="row between">
-        <div className="row gap">
-          <span className="num">{n}</span>
-          <b>{o.code}</b>
+    <article className="cr-current">
+      <div className="tk-head">
+        <div style={{ minWidth: 0 }}>
+          <div className="tk-lbl">Одоогийн хүргэлт{dist != null ? ` · ≈ ${formatKm(dist)}` : ""}</div>
+          <div className="tk-code">{o.code}</div>
         </div>
-        <span className="chip" style={{ background: STATUS_COLOR[o.status] }}>{STATUS_LABEL[o.status]}</span>
+        <span className="tk-status" style={{ ["--c" as string]: STATUS_COLOR[o.status] }}>{STATUS_LABEL[o.status]}</span>
       </div>
-      <div className="order-cust">
-        <div>
-          <div className="b">{o.customer_name}</div>
-          <div className="small muted">{orderAddress(o)}</div>
+
+      <DotProgress status={o.status} />
+
+      <div className="cr-cust">
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="tk-val">{o.customer_name}</div>
+          <div className="tk-lbl">{orderAddress(o) || "Хаяг оруулаагүй"}</div>
           {o.w3w && <div className="w3w small">///{o.w3w}</div>}
         </div>
-        <a className="call-btn sm" href={`tel:${o.customer_phone}`} aria-label={`Залгах ${formatPhone(o.customer_phone)}`}>📞</a>
+        <a className="tk-round call" href={`tel:${o.customer_phone}`} aria-label={`Залгах ${formatPhone(o.customer_phone)}`}>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden><path d="M6.6 10.8a15.1 15.1 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.57 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.6a1 1 0 01-.25 1z" fill="currentColor" /></svg>
+        </a>
+        <a className="tk-round chat" href={`sms:${o.customer_phone}`} aria-label="Мессеж бичих">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden><path d="M4 4h16a2 2 0 012 2v10a2 2 0 01-2 2H8l-4 4V6a2 2 0 012-2zm3 6.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm5 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm5 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" fill="currentColor" /></svg>
+        </a>
       </div>
-      {o.items && <div className="small">📦 {o.items}</div>}
-      {o.note && <div className="small">💬 {o.note}</div>}
-      <div className="row between small">
-        <span>{Number(o.cash_due) > 0 ? <b>💵 Авах: {formatMnt(o.cash_due)}</b> : <span className="muted">Төлбөр төлөгдсөн</span>}</span>
-        {dist != null && <span className="muted">≈ {formatKm(dist)}</span>}
+
+      {o.customer_note && <div className="cr-note">✎ Хэрэглэгч: {o.customer_note}</div>}
+      {o.note && <div className="cr-note shop">💬 Дэлгүүр: {o.note}</div>}
+
+      <div className="cr-goods">
+        {thumbs.length ? (
+          thumbs.map((p, i) => <img key={i} src={p.image!} alt={p.name} className="cr-goods-img" />)
+        ) : (
+          <Illo name="box" size={44} />
+        )}
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="tk-val small">{productsSummary(o.products, o.items) || "Бараа"}</div>
+          <div className="tk-lbl">{productsTotalQty(o.products) ? `${productsTotalQty(o.products)} ширхэг` : ""}</div>
+        </div>
+        <div className="cr-cash">
+          {Number(o.cash_due) > 0 ? (
+            <>
+              <span className="tk-lbl">Авах</span>
+              <b>{formatMnt(o.cash_due)}</b>
+            </>
+          ) : (
+            <span className="cr-paid">Төлсөн</span>
+          )}
+        </div>
       </div>
-      <div className="actions">
-        <a className="btn btn-outline" href={navigationUrl({ lat: o.dest_lat, lng: o.dest_lng })} target="_blank" rel="noreferrer">
+
+      <div className="cr-actions">
+        <a className="btn cr-nav" href={navigationUrl({ lat: o.dest_lat, lng: o.dest_lng })} target="_blank" rel="noreferrer">
           🧭 Чиглэл
         </a>
-        {next && <button className="btn" style={{ background: STATUS_COLOR[next] }} onClick={onAdvance}>{STATUS_LABEL[next]}</button>}
         {ACTIVE_STATUSES.includes(o.status) && (
           <button className="btn btn-ok" onClick={onDeliver}>✓ Хүлээлгэн өгөх</button>
         )}
       </div>
+      {next && <SwipeButton label={`Гулсуулж «${STATUS_LABEL[next]}»`} color={STATUS_COLOR[next]} onConfirm={onAdvance} />}
     </article>
+  );
+}
+
+/** Цагаан жижиг карт (лавлагаа зургийн "Recent shipment") */
+function NextCard({ o, n, me, onPick }: { o: Order; n: number; me: { lat: number; lng: number } | null; onPick: () => void }) {
+  const dist = me ? haversineKm(me, { lat: o.dest_lat, lng: o.dest_lng }) * 1.35 : null;
+  const img = o.products?.find((p) => p.image)?.image;
+  return (
+    <button type="button" className="hm-card cr-next" onClick={onPick}>
+      <div className="hm-card-top">
+        {img ? <img src={img} alt="" className="hm-thumb" /> : <span className="hm-thumb cr-num">{n}</span>}
+        <div className="grow" style={{ minWidth: 0, textAlign: "left" }}>
+          <div className="hm-code">{o.code}</div>
+          <div className="small muted hm-title">{o.customer_name} · {orderAddress(o)}</div>
+        </div>
+        <span className="hm-pill" style={{ ["--c" as string]: STATUS_COLOR[o.status] }}>{STATUS_LABEL[o.status]}</span>
+      </div>
+      <MiniDots status={o.status} />
+      <div className="row between small">
+        <span>{Number(o.cash_due) > 0 ? <b>💵 {formatMnt(o.cash_due)}</b> : <span className="muted">Төлсөн</span>}</span>
+        {dist != null && <span className="muted">≈ {formatKm(dist)}</span>}
+      </div>
+      {o.customer_note && <div className="cust-note small">✎ {o.customer_note}</div>}
+    </button>
   );
 }
 
@@ -264,7 +384,7 @@ function RouteMap({ me, heading, stops }: { me: { lat: number; lng: number } | n
   );
 }
 
-function DeliverySheet({ o, onClose, onDone }: { o: Order; onClose: () => void; onDone: () => void }) {
+function DeliverySheet({ o, demo = false, onClose, onDone }: { o: Order; demo?: boolean; onClose: () => void; onDone: () => void }) {
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [sigEmpty, setSigEmpty] = useState(true);
@@ -286,6 +406,10 @@ function DeliverySheet({ o, onClose, onDone }: { o: Order; onClose: () => void; 
     if (!photo && sigEmpty) return setErr("Зураг эсвэл гарын үсгийн аль нэгийг авна уу");
     if (cashDue && !cash && !cashNote.trim()) return setErr("Бэлэн мөнгө аваагүй шалтгаанаа бичнэ үү");
     setBusy(true);
+    if (demo) {
+      onDone();
+      return;
+    }
     try {
       const db = supabase();
       const ts = Date.now();

@@ -1,13 +1,15 @@
 import { StyleSheet } from "react-native";
 
 export const C = {
-  bg: "#f1f5f9",
-  ink: "#0f172a",
-  muted: "#64748b",
-  line: "#e2e8f0",
-  brand: "#f97316",
-  ok: "#16a34a",
-  err: "#dc2626",
+  bg: "#f3f5f8",
+  ink: "#14213d",
+  muted: "#5b6475",
+  line: "#dfe3ea",
+  brand: "#f26a1b",
+  brandSoft: "#fde8db",
+  brandInk: "#b8460a",
+  ok: "#1f9d55",
+  err: "#d64545",
 };
 
 export const ui = StyleSheet.create({

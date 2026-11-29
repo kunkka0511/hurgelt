@@ -41,7 +41,7 @@ export async function POST(req: Request) {
     // Захиалга байгаа эсэхийг задруулахгүйн тулд хариу ижил байна
     if (orders?.length) {
       const lines = orders.map((o) => `${o.code}: ${trackingUrl(req, o.tracking_token)}`).join("\n");
-      await sendSms(phone, `Таны захиалга:\n${lines}`);
+      await sendSms(phone, `Хүрлээ: таны захиалга\n${lines}`);
     }
     return json({ sent: true, masked: maskPhone(phone) });
   }

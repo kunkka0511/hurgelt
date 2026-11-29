@@ -2,11 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Map, { type MapMarker } from "@/components/Map";
+import Illo from "@/components/Illo";
+import LottieSlot from "@/components/LottieSlot";
 import StatusStepper from "@/components/StatusStepper";
+import { DotProgress } from "@/components/Progress";
 import { fetchRoute, formatEta, formatKm, haversineKm, type LatLng, type RouteResult } from "@/lib/geo";
 import { formatPhone } from "@/lib/phone";
-import { ACTIVE_STATUSES, STATUS_COLOR, STATUS_LABEL, formatMnt, formatTime, type OrderStatus } from "@/lib/status";
-import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { ACTIVE_STATUSES, STATUS_COLOR, STATUS_LABEL, clockIn, formatMnt, formatTime, type OrderStatus } from "@/lib/status";
+import { saveRecent } from "@/lib/recent";
+import { errorText, isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { productsSummary, productsTotalQty, productsWeight, type Product } from "@/lib/types";
 
 export type Tracking = {
   code: string;
@@ -18,7 +23,12 @@ export type Tracking = {
   w3w: string | null;
   dest: LatLng;
   items: string | null;
+  products?: Product[];
+  total_amount?: number;
+  customer_note?: string | null;
   cash_due: number;
+  delivery_date?: string | null;
+  created_at?: string | null;
   delivered_at: string | null;
   events: { status: OrderStatus; at: string }[];
   courier: null | {
@@ -101,23 +111,36 @@ export default function TrackingView({ token, demo = false }: Props) {
 
   const markers = useMemo<MapMarker[]>(() => {
     if (!data) return [];
-    const list: MapMarker[] = [{ id: "dest", kind: "dest", lat: data.dest.lat, lng: data.dest.lng, label: "Хүргэх хаяг" }];
+    const list: MapMarker[] = [{ id: "dest", kind: "target", lat: data.dest.lat, lng: data.dest.lng, label: "Хүргэх хаяг" }];
     if (showCourier && loc) {
-      const stale = Date.now() - new Date(loc.at).getTime() > 2 * 60_000;
       list.push({
         id: "courier",
         kind: "courier",
         lat: loc.lat,
         lng: loc.lng,
         heading: loc.heading,
-        color: STATUS_COLOR[data.status],
-        dim: stale,
+        color: "#14213d",
+        dim: Date.now() - new Date(loc.at).getTime() > 2 * 60_000,
         label: data.courier?.name,
       });
     }
     return list;
   }, [data, loc, showCourier]);
 
+  // Энэ төхөөрөмж дээр "Сүүлд хянасан" жагсаалтад хадгална
+  useEffect(() => {
+    if (!data) return;
+    saveRecent({
+      token,
+      code: data.code,
+      status: data.status,
+      title: productsSummary(data.products, data.items) || "Захиалга",
+      image: data.products?.find((p) => p.image)?.image ?? null,
+      at: new Date().toISOString(),
+    });
+  }, [token, data?.code, data?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const stale = !!loc && Date.now() - new Date(loc.at).getTime() > 2 * 60_000;
   const remainingKm = route ? route.km : loc && data ? haversineKm(loc, data.dest) * 1.35 : null;
   const eta = route?.minutes ?? null;
   const fitKey = data ? `${data.status}-${showCourier}` : undefined;
@@ -126,9 +149,9 @@ export default function TrackingView({ token, demo = false }: Props) {
     return (
       <main className="page center">
         <div className="card empty">
-          <div className="empty-icon">📦</div>
+          <Illo name="empty" size={120} />
           <p>{error}</p>
-          <a className="btn" href="/">Буцах</a>
+          <a className="btn btn-brand" href="/">Нүүр хуудас руу</a>
         </div>
       </main>
     );
@@ -136,7 +159,7 @@ export default function TrackingView({ token, demo = false }: Props) {
   if (!data) {
     return (
       <main className="page center">
-        <div className="spinner" aria-label="Ачаалж байна" />
+        <LottieSlot name="loading" size={140} fallback={<div className="spinner" aria-label="Ачаалж байна" />} />
       </main>
     );
   }
@@ -144,71 +167,277 @@ export default function TrackingView({ token, demo = false }: Props) {
   const addr = [data.district && `${data.district} дүүрэг`, data.khoroo && `${data.khoroo}-р хороо`, data.address_detail]
     .filter(Boolean)
     .join(", ");
+  const products = data.products ?? [];
+  const qty = productsTotalQty(products);
+  const kg = productsWeight(products);
+  const total = Number(data.total_amount) || products.reduce((n, p) => n + (Number(p.price) || 0) * (Number(p.qty) || 1), 0);
+  const finished = data.status === "delivered" || data.status === "cancelled";
+  const etaText = data.status === "approaching" && (eta ?? 99) < 5 ? "Удахгүй" : eta != null ? `≈ ${clockIn(eta)}` : "…";
 
   return (
-    <main className="track">
-      <div className="track-map">
-        <Map markers={markers} line={showCourier ? route?.line : undefined} lineColor={STATUS_COLOR[data.status]} fitKey={fitKey} follow="courier" />
-        <a href="/" className="map-back" aria-label="Нүүр хуудас">←</a>
-        <span className={`live-badge ${live ? "on" : ""}`}>{live ? "● Шууд" : "○ Холбогдож байна"}</span>
+    <main className="tk">
+      <div className="tk-map">
+        <Map markers={markers} line={showCourier ? route?.line : undefined} lineColor="#14213d" fitKey={fitKey} follow="courier" />
+        <header className="tk-top">
+          <a href="/" className="tk-icon" aria-label="Нүүр хуудас">←</a>
+          <span className="tk-title">
+            Захиалга хянах
+            <span className={`tk-live ${live ? "on" : ""}`}>{live ? "● Шууд" : "○ Холбогдож байна"}</span>
+          </span>
+          <ShareButton token={token} />
+        </header>
       </div>
 
-      <section className="sheet">
-        <div className="sheet-grip" />
-        <div className="sheet-head">
-          <div>
-            <div className="muted small">Захиалга {data.code}</div>
-            <h1 className="status-title" style={{ color: STATUS_COLOR[data.status] }}>{STATUS_LABEL[data.status]}</h1>
-          </div>
-          {data.status === "delivered" && data.delivered_at && (
-            <div className="pill ok">{formatTime(data.delivered_at)}</div>
-          )}
-        </div>
-
-        {showCourier && (
-          <div className="eta-row">
-            <div className="eta-box">
-              <div className="eta-val">{data.status === "approaching" && (eta ?? 99) < 5 ? "Удахгүй" : eta != null ? formatEta(eta) : "…"}</div>
-              <div className="eta-lbl">Ирэх хугацаа</div>
+      <div className="tk-panel">
+        <section className="tk-sheet" aria-label="Захиалгын төлөв">
+          <div className="sheet-grip" />
+          <div className="tk-head">
+            <div>
+              <div className="tk-lbl">Захиалгын дугаар</div>
+              <div className="tk-code">{data.code}</div>
             </div>
-            <div className="eta-box">
-              <div className="eta-val">{remainingKm != null ? formatKm(remainingKm) : "…"}</div>
-              <div className="eta-lbl">Үлдсэн зай</div>
+            <span className="tk-status" style={{ ["--c" as string]: STATUS_COLOR[data.status] }}>{STATUS_LABEL[data.status]}</span>
+          </div>
+
+          <DotProgress status={data.status} />
+
+          <div className="tk-dates">
+            <div>
+              <div className="tk-lbl">Захиалсан, {formatDay(data.created_at)}</div>
+              <b>{formatTime(data.created_at)}</b>
+            </div>
+            <div className="right">
+              <div className="tk-lbl">{data.status === "delivered" ? "Хүргэгдсэн" : "Хүргэх өдөр"}</div>
+              <b>
+                {data.status === "delivered"
+                  ? formatTime(data.delivered_at)
+                  : formatDay(data.delivery_date ?? data.created_at)}
+              </b>
             </div>
           </div>
-        )}
 
-        {data.status === "created" && <p className="muted">Захиалгыг бэлтгэж байна. Курьер гарахад газрын зураг дээр харагдана.</p>}
-
-        <StatusStepper status={data.status} events={data.events} />
-
-        {data.courier && data.status !== "delivered" && data.status !== "cancelled" && (
-          <div className="courier-card">
-            <div className="avatar">{data.courier.name.slice(0, 1)}</div>
-            <div className="courier-info">
-              <div className="courier-name">{data.courier.name}</div>
-              <div className="muted small">
-                {[data.courier.vehicle, data.courier.plate].filter(Boolean).join(" · ") || "Курьер"}
+          {showCourier && (
+            <div className="tk-eta">
+              <LottieSlot name={data.status === "approaching" ? "approaching" : "on-the-way"} size={56} fallback={<Illo name="truck" size={56} />} />
+              <div className="grow">
+                <div className="tk-eta-big">{etaText}</div>
+                <div className="tk-eta-sub">
+                  {eta != null && `${eta < 60 ? `${Math.max(1, Math.round(eta))} минут` : formatEta(eta)} · `}
+                  {remainingKm != null ? `${formatKm(remainingKm)} үлдлээ` : ""}
+                  {stale && ` · сүүлд ${formatTime(loc!.at)}`}
+                </div>
               </div>
             </div>
-            {data.courier.phone && (
-              <a className="call-btn" href={`tel:${data.courier.phone}`} aria-label={`Залгах ${formatPhone(data.courier.phone)}`}>
-                📞
-              </a>
-            )}
+          )}
+
+          {data.status === "created" && (
+            <div className="tk-eta">
+              <LottieSlot name="loading" size={56} fallback={<Illo name="box" size={56} />} />
+              <div className="tk-eta-sub grow">Бараагаа савлаж байна. Курьер гармагц газрын зураг дээр харагдана.</div>
+            </div>
+          )}
+
+          {data.status === "delivered" && (
+            <div className="tk-eta">
+              <LottieSlot name="delivered" size={64} loop={false} fallback={<Illo name="delivered" size={56} />} />
+              <div className="grow">
+                <div className="tk-eta-big">Хүрлээ!</div>
+                <div className="tk-eta-sub">Захиалгаа хүлээн авсанд баярлалаа.</div>
+              </div>
+            </div>
+          )}
+
+          <hr className="tk-hr" />
+
+          <div className="tk-grid">
+            <Illo name="box" size={128} className="tk-box" />
+            <div className="span2">
+              <div className="tk-lbl">Хүргэх хаяг</div>
+              <div className="tk-val">{addr || "—"}</div>
+              {data.w3w && <div className="w3w small">///{data.w3w}</div>}
+            </div>
+            <div>
+              <div className="tk-lbl">Хүлээн авагч</div>
+              <div className="tk-val">{data.customer_name}</div>
+            </div>
+            <div>
+              <div className="tk-lbl">{Number(data.cash_due) > 0 ? "Төлөх дүн" : "Үнэ"}</div>
+              <div className="tk-val">{Number(data.cash_due) > 0 ? formatMnt(data.cash_due) : total ? formatMnt(total) : "Төлөгдсөн"}</div>
+            </div>
+            <div>
+              <div className="tk-lbl">Тоо</div>
+              <div className="tk-val">{qty ? `${qty} ширхэг` : "—"}</div>
+            </div>
+            <div>
+              <div className="tk-lbl">Жин</div>
+              <div className="tk-val">{kg ? `${Math.round(kg * 10) / 10} кг` : "—"}</div>
+            </div>
           </div>
-        )}
 
-        <PushButton token={token} demo={demo} status={data.status} />
+          {data.courier && !finished && (
+            <div className="tk-courier">
+              <div className="tk-ava">{data.courier.name.slice(0, 1)}</div>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <div className="tk-val">{data.courier.name}</div>
+                <div className="tk-lbl">{[data.courier.vehicle, data.courier.plate].filter(Boolean).join(" · ") || "Курьер"}</div>
+              </div>
+              {data.courier.phone && (
+                <>
+                  <a className="tk-round call" href={`tel:${data.courier.phone}`} aria-label={`Залгах ${formatPhone(data.courier.phone)}`}>
+                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden><path d="M6.6 10.8a15.1 15.1 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.57 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.6a1 1 0 01-.25 1z" fill="currentColor" /></svg>
+                  </a>
+                  <a className="tk-round chat" href={`sms:${data.courier.phone}`} aria-label="Мессеж бичих">
+                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden><path d="M4 4h16a2 2 0 012 2v10a2 2 0 01-2 2H8l-4 4V6a2 2 0 012-2zm3 6.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm5 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm5 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" fill="currentColor" /></svg>
+                  </a>
+                </>
+              )}
+            </div>
+          )}
+        </section>
 
-        <dl className="details">
-          <dt>Хаяг</dt>
-          <dd>{addr || "—"}{data.w3w && <div className="w3w">///{data.w3w}</div>}</dd>
-          {data.items && (<><dt>Бараа</dt><dd>{data.items}</dd></>)}
-          {Number(data.cash_due) > 0 && (<><dt>Төлөх дүн</dt><dd><b>{formatMnt(data.cash_due)}</b> (бэлнээр/шилжүүлгээр)</dd></>)}
-        </dl>
-      </section>
+        <section className="tk-more">
+          <PushButton token={token} demo={demo} status={data.status} />
+          {!finished && <CourierNote token={token} demo={demo} initial={data.customer_note ?? null} />}
+          <ProductList data={data} />
+          {!products.length && data.items && (
+            <div className="card"><div className="small muted">Бараа</div><div>{data.items}</div></div>
+          )}
+          <details className="tk-details">
+            <summary>Хүргэлтийн дэлгэрэнгүй явц</summary>
+            <StatusStepper status={data.status} events={data.events} />
+          </details>
+        </section>
+      </div>
     </main>
+  );
+}
+
+/** "11-р сарын 29", өнөөдөр бол "Өнөөдөр" (хөтчүүд mn-MN огноог дэмждэггүй) */
+function formatDay(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const ub = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ulaanbaatar" }).format(d);
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : ub(new Date(iso));
+  if (day === ub(new Date())) return "Өнөөдөр";
+  const [, m, d] = day.split("-").map(Number);
+  return `${m}-р сарын ${d}`;
+}
+
+function ShareButton({ token }: { token: string }) {
+  const [done, setDone] = useState(false);
+  const share = async () => {
+    const url = `${location.origin}/t/${token}`;
+    try {
+      if (navigator.share) await navigator.share({ title: "Хүрлээ: захиалга хянах", url });
+      else {
+        await navigator.clipboard.writeText(url);
+        setDone(true);
+        setTimeout(() => setDone(false), 1800);
+      }
+    } catch {}
+  };
+  return (
+    <button className="tk-icon" onClick={share} aria-label="Линк хуваалцах">
+      {done ? "✓" : (
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden><path d="M18 8a3 3 0 10-2.8-4H15a3 3 0 00.1.8L8.9 8.2a3 3 0 100 4.6l6.2 3.4A3 3 0 1018 14a3 3 0 00-2.1.9l-6.1-3.4a3 3 0 000-1l6.1-3.4A3 3 0 0018 8z" fill="currentColor" /></svg>
+      )}
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Захиалгад юу байгаа вэ: зураг, тоо, үнэ, жин
+function ProductList({ data }: { data: Tracking }) {
+  const list = data.products ?? [];
+  if (!list.length) return null;
+  const qty = productsTotalQty(list);
+  const kg = productsWeight(list);
+  const total = Number(data.total_amount) || list.reduce((n, p) => n + (Number(p.price) || 0) * (Number(p.qty) || 1), 0);
+  return (
+    <section className="products" aria-label="Захиалгын бараа">
+      <div className="section-head">
+        <h2 className="section-title">Таны бараа</h2>
+        <span className="small muted">{list.length} төрөл</span>
+      </div>
+      {list.map((p, i) => (
+        <div key={i} className="product">
+          {p.image ? (
+            <img className="product-img" src={p.image} alt={p.name} loading="lazy" />
+          ) : (
+            <span className="product-img" aria-hidden>📦</span>
+          )}
+          <div style={{ minWidth: 0 }}>
+            <div className="product-name">{p.name}</div>
+            <div className="product-meta">
+              {p.qty} ширхэг{p.weight_kg ? ` · ${Number(p.weight_kg) * (Number(p.qty) || 1)} кг` : ""}
+            </div>
+          </div>
+          {p.price ? <span className="product-price">{formatMnt(Number(p.price) * (Number(p.qty) || 1))}</span> : <span />}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Хэрэглэгчээс курьерт тэмдэглэл ("Хаалганы код 1234#")
+function CourierNote({ token, demo, initial }: { token: string; demo: boolean; initial: string | null }) {
+  const [saved, setSaved] = useState<string | null>(initial);
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(initial ?? "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!editing) {
+      setSaved(initial);
+      setText(initial ?? "");
+    }
+  }, [initial]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      if (!demo) {
+        const { error } = await supabase().rpc("set_customer_note", { p_token: token, p_note: text });
+        if (error) throw error;
+      }
+      setSaved(text.trim() || null);
+      setEditing(false);
+    } catch (e) {
+      setErr(errorText(e));
+    }
+    setBusy(false);
+  };
+
+  if (!editing) {
+    return saved ? (
+      <div className="note-box">
+        <div className="small muted">Курьерт үлдээсэн тэмдэглэл</div>
+        <div className="note-saved">{saved}</div>
+        <button className="link small" style={{ alignSelf: "flex-start" }} onClick={() => setEditing(true)}>Засах</button>
+      </div>
+    ) : (
+      <button className="btn btn-outline wide" onClick={() => setEditing(true)}>✎ Курьерт тэмдэглэл үлдээх</button>
+    );
+  }
+  return (
+    <div className="note-box">
+      <label htmlFor="courier-note" className="small b">Курьерт хэлэх зүйл</label>
+      <textarea
+        id="courier-note"
+        value={text}
+        maxLength={300}
+        autoFocus
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Жишээ: Хаалганы код 1234#, 2-р орц. Харуулд үлдээж болно."
+      />
+      {err && <div className="notice err">{err}</div>}
+      <div className="row gap">
+        <button className="btn btn-brand grow" onClick={save} disabled={busy}>{busy ? "Хадгалж байна…" : "Хадгалах"}</button>
+        <button className="btn btn-ghost" onClick={() => { setEditing(false); setText(saved ?? ""); }}>Болих</button>
+      </div>
+    </div>
   );
 }
 
@@ -312,7 +541,15 @@ function useDemo(demo: boolean, setData: (d: Tracking) => void, setLive: (b: boo
         w3w: null,
         dest: DEMO_DEST,
         items: "Ноолууран цамц ×1, Малгай ×1",
+        products: [
+          { name: "Ноолууран цамц, саарал, M", qty: 1, price: 159000, weight_kg: 0.4 },
+          { name: "Ноосон малгай", qty: 1, price: 26000, weight_kg: 0.1 },
+        ],
+        total_amount: 185000,
+        customer_note: null,
         cash_due: 185000,
+        created_at: base.toISOString(),
+        delivery_date: base.toISOString(),
         delivered_at: null,
         events: [ev("created", 0), ev("left_warehouse", 12), ev("in_transit", 14), ...(near ? [ev("approaching", 25)] : [])],
         courier: {

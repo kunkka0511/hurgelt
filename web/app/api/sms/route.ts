@@ -1,4 +1,5 @@
-import { json, requireStaff, sendSms, supabaseAdmin, trackingUrl } from "@/lib/server";
+import { json, readDispatchSettings, requireStaff, sendSms, supabaseAdmin, trackingUrl } from "@/lib/server";
+import { formatSms } from "@/lib/dispatchSettings";
 
 /** Админ: захиалгын хянах линкийг хэрэглэгчид SMS-ээр илгээх */
 export async function POST(req: Request) {
@@ -16,10 +17,12 @@ export async function POST(req: Request) {
     .single();
   if (!o) return json({ error: "Захиалга олдсонгүй" }, 404);
 
-  const text = `Таны ${o.code} захиалгыг хүргэлтэд гаргалаа. Курьерыг газрын зураг дээр хянах: ${trackingUrl(req, o.tracking_token)}`;
+  const settings = await readDispatchSettings(true).catch(() => null);
+  if (!settings) return json({ error: "SMS-ийн тохиргоог уншиж чадсангүй." }, 503);
+  const text = formatSms(settings.tracking_sms, o.code, trackingUrl(req, o.tracking_token));
   const result = await sendSms(o.customer_phone, text);
   if (!result.ok) return json({ error: `SMS илгээгдсэнгүй (${result.info})` }, 502);
 
-  await db.from("orders").update({ sms_sent_at: new Date().toISOString() }).eq("id", o.id);
+  if (result.info !== "console") await db.from("orders").update({ sms_sent_at: new Date().toISOString() }).eq("id", o.id);
   return json({ ok: true, provider: result.info });
 }

@@ -37,7 +37,7 @@
 ### 1. Supabase
 
 1. [supabase.com](https://supabase.com)-д төсөл үүсгэнэ.
-2. **SQL Editor** → `supabase/migrations/20261126000000_init.sql`-ийг бүтнээр нь ажиллуулна (эсвэл `supabase db push`).
+2. **SQL Editor** → `supabase/migrations/` доторх SQL файлуудыг нэрийн дарааллаар бүтнээр нь ажиллуулна (эсвэл `supabase db push`). Үүнд анхны бүтэц болон API/RLS эрхийн тохиргоо хоёул орно.
 3. **Authentication → Sign In / Providers** → "Allow new users to sign up"-ийг **унтраана** (курьерыг админ үүсгэнэ).
 4. **Realtime → Settings** → "Allow public access" асаалттай байх (хэрэглэгчийн хуудас токен нэртэй нийтийн сувгийг сонсоно).
 5. Анхны админ: **Authentication → Users → Add user** (имэйл + нууц үг), дараа нь SQL:
@@ -62,8 +62,8 @@ npm run dev                    # http://localhost:3100
 
 | Хувьсагч | Тайлбар |
 |---|---|
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Project Settings → API |
-| `SUPABASE_SERVICE_ROLE_KEY` | Зөвхөн сервер: SMS, push, курьер үүсгэх |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase → Project Settings → API Keys → Publishable key |
+| `SUPABASE_SECRET_KEY` | Зөвхөн сервер: API Keys → Secret key; SMS, push, курьер үүсгэх |
 | `NEXT_PUBLIC_APP_URL` | SMS-ийн линкийн домэйн (жишээ: `https://hurgelt.mn`) |
 | `SMS_PROVIDER` | `console` (лог руу) эсвэл `http` |
 | `SMS_HTTP_URL` | `http` үед: `{to}`, `{text}` орлуулагдах GET URL — MessagePro, Unitel, Callpro г.м. аль ч үйлчилгээ |
@@ -73,6 +73,17 @@ npm run dev                    # http://localhost:3100
 
 Push мэдэгдэл HTTPS дээр л ажиллана (localhost-оос бусад). iPhone дээр хэрэглэгч хуудсыг "Home Screen"-д нэмсэн үед л push ирнэ (iOS 16.4+).
 
+Хуучин `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` нэрийг код нөөц хувилбараар дэмжинэ. Шинэ төсөлд publishable/secret түлхүүр ашиглана. Secret key-г `NEXT_PUBLIC_` эсвэл `EXPO_PUBLIC_` хувьсагчид хэзээ ч хийхгүй.
+
+Холболт, хүснэгтийн хамгаалалт, хувийн storage, Realtime-ийг шалгах:
+
+```powershell
+cd web
+npm run supabase:check
+```
+
+`supabase/tests/access_and_delivery.sql`-ийг SQL Editor-д ажиллуулахад курьерын тусгаарлалт, эрхгүй хэрэглэгч, байршил, хүргэлт, бэлэн мөнгө, үйлдлийн түүх болон ажилтан идэвхгүй болгохыг шалгана. Бүх туршилтын өгөгдлийг transaction rollback-аар буцаана.
+
 ### 3. Курьерын апп (Expo SDK 58)
 
 ```powershell
@@ -81,6 +92,8 @@ copy .env.example .env         # Supabase + вэбийн хаяг (утасна�
 npm install
 npx expo run:android           # эсвэл: npx eas-cli@latest build --profile development
 ```
+
+Гар утасны `.env`-д `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_API_URL` тохируулна. API URL нь утаснаас хүрэх вэб серверийн хаяг байна; компьютерийн LAN IP солигдвол шинэчилнэ.
 
 Дэвсгэр байршил, `react-native-maps` нь Expo Go-д бүрэн ажиллахгүй тул **development build** хэрэгтэй.
 "Ажил эхлэх" дарахад "Байнга зөвшөөрөх" (Allow all the time) сонгоно — Android-д мэдэгдэл бүхий foreground service-ээр апп хаалттай үед ч 10 секунд тутам байршил илгээнэ.

@@ -24,14 +24,20 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
   cancelled: "Цуцлагдсан",
 };
 
+/** Хүрлээ брэндийн статусын шат: ногоон = болсон, улбар = одоо болж байна */
 export const STATUS_COLOR: Record<OrderStatus, string> = {
-  created: "#64748b",
-  left_warehouse: "#7c3aed",
-  in_transit: "#2563eb",
-  approaching: "#ea580c",
-  delivered: "#16a34a",
-  cancelled: "#dc2626",
+  created: "#8a93a6",
+  left_warehouse: "#7c5ce0",
+  in_transit: "#2f6fed",
+  approaching: "#f26a1b",
+  delivered: "#1f9d55",
+  cancelled: "#d64545",
 };
+
+/** "14:35" — ирэх цаг (Улаанбаатарын цагаар) */
+export function clockIn(minutes: number): string {
+  return formatTime(new Date(Date.now() + minutes * 60_000).toISOString());
+}
 
 export function statusRank(s: OrderStatus): number {
   const i = STEPS.findIndex((step) => step.status === s);

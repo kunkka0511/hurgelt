@@ -19,12 +19,32 @@ export type Profile = {
   last_seen_at: string | null;
 };
 
+export const DEMO_COURIER: Profile = {
+  id: "demo",
+  role: "courier",
+  full_name: "Бат-Эрдэнэ",
+  phone: "99112233",
+  vehicle: "Toyota Prius",
+  plate: "1234 УБА",
+  is_active: true,
+  last_lat: 47.9137,
+  last_lng: 106.8836,
+  last_heading: null,
+  last_speed: null,
+  last_seen_at: null,
+};
+
 /** Нэвтэрсэн ажилтныг шалгаж, эрхгүй бол /login руу шилжүүлнэ */
 export function useStaff(role: "admin" | "courier") {
   const router = useRouter();
   const [profile, setProfile] = useState<Profile | null>(null);
 
   useEffect(() => {
+    // Дизайныг backend-гүйгээр харах: /courier?demo
+    if (role === "courier" && new URLSearchParams(location.search).has("demo")) {
+      setProfile(DEMO_COURIER);
+      return;
+    }
     if (!isSupabaseConfigured()) {
       router.replace("/login");
       return;

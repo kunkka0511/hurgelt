@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Хүргэлт Курьер",
+    "name": "Хүрлээ Курьер",
     "slug": "hurgelt-courier",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -18,7 +18,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#14213D",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

@@ -61,9 +61,9 @@ export async function startTracking(): Promise<string | null> {
     activityType: Location.ActivityType.AutomotiveNavigation,
     showsBackgroundLocationIndicator: true,
     foregroundService: {
-      notificationTitle: "Хүргэлт: ажилд байна",
+      notificationTitle: "Хүрлээ: ажилд байна",
       notificationBody: "Таны байршлыг хэрэглэгчидтэй хуваалцаж байна",
-      notificationColor: "#f97316",
+      notificationColor: "#f26a1b",
     },
   });
   return null;

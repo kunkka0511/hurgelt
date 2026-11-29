@@ -10,7 +10,7 @@ export type MapMarker = {
   id: string;
   lat: number;
   lng: number;
-  kind: "courier" | "dest" | "stop" | "pin";
+  kind: "courier" | "dest" | "stop" | "pin" | "target";
   label?: string;
   /** stop дугаар */
   num?: number;
@@ -45,6 +45,14 @@ function icon(m: MapMarker): L.DivIcon {
         <span class="mk-pulse"></span>
         <svg viewBox="0 0 24 24" width="22" height="22" style="transform:rotate(${rot}deg)"><path d="M12 2l7 19-7-4-7 4z" fill="#fff"/></svg>
       </div>`,
+    });
+  }
+  if (m.kind === "target") {
+    return L.divIcon({
+      className: "",
+      iconSize: [40, 40],
+      iconAnchor: [20, 20],
+      html: `<div class="mk-target" style="--c:${m.color ?? "#f26a1b"}"><span></span></div>`,
     });
   }
   if (m.kind === "stop") {
