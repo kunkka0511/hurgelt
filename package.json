@@ -1,0 +1,14 @@
+{
+  "name": "hurlee",
+  "private": true,
+  "description": "Хүрлээ — хүргэлт хянах систем. Эндээс ажиллуулах командууд web/ ба mobile/ руу дамжина.",
+  "scripts": {
+    "setup": "npm --prefix web install && npm --prefix mobile install",
+    "dev": "npm --prefix web run dev",
+    "build": "npm --prefix web run build",
+    "start": "npm --prefix web run start",
+    "typecheck": "npm --prefix web run typecheck && cd mobile && npx tsc --noEmit",
+    "mobile": "npm --prefix mobile run start",
+    "android": "npm --prefix mobile run android"
+  }
+}
