@@ -5,7 +5,7 @@
 | Хэсэг | Хаана | Хэн |
 |---|---|---|
 | Хэрэглэгчийн хянах хуудас | `web/` → `/`, `/t/<token>` | Хэрэглэгч (нэвтрэхгүй) |
-| Курьерын апп | `mobile/` (Expo) + вэб хувилбар `web/` → `/courier` | Курьер |
+| Хүргэгчийн апп | `mobile/` (Expo) + вэб хувилбар `web/` → `/courier` | Хүргэгч |
 | Дэлгүүрийн самбар | `web/` → `/admin` | Админ |
 | Backend | `supabase/migrations/` | Supabase (Postgres, Auth, Realtime, Storage) |
 
@@ -14,21 +14,21 @@
 ## Хэрхэн ажилладаг вэ
 
 ```
-Курьерын апп ──10 сек тутам──► push_location() RPC
+Хүргэгчийн апп ──10 сек тутам──► push_location() RPC
                                  │ courier_locations-д бичнэ, profiles.last_* шинэчилнэ
                                  │ 1 км дотор орвол статус → "Ойртож байна"
                                  ├─► realtime.send('track:<token>')  ──► Хэрэглэгчийн хуудас (шууд хөдөлнө)
                                  └─► буцаах: ойртсон захиалгын id-ууд
-Курьерын апп ──► /api/notify ──► Web Push (+ сонголтоор SMS) "Курьер ойртож байна"
+Хүргэгчийн апп ──► /api/notify ──► Web Push (+ сонголтоор SMS) "Хүргэгч ойртож байна"
 Админ ──► orders INSERT ──► /api/sms ──► SMS: https://…/t/<token>
-Админы газрын зураг ◄── postgres_changes (profiles) — бүх курьер нэг дор
+Админы газрын зураг ◄── postgres_changes (profiles) — бүх хүргэгч нэг дор
 ```
 
 - **Нэвтрэхгүй линк**: захиалга бүр 40 тэмдэгттэй санамсаргүй `tracking_token`-той. Линк мэдсэн хүн л хардаг; Realtime суваг нь мөн токеноор нэрлэгдсэн.
 - **Захиалгын кодоор**: `ZM-XXXXXXX` (31⁷ ≈ 27 тэрбум хувилбар, IP-ээр хурд хязгаарласан).
 - **Утасны дугаараар**: тухайн дугаар руу идэвхтэй захиалгуудын линкийг SMS-ээр илгээнэ — бусдын дугаараар захиалга харах боломжгүй.
 - **ETA / үлдсэн км**: OSRM (OpenStreetMap)-ээр замын зай, УБ-ын түгжрэлийг тооцож дундаж 22 км/ц-аас удаан биш. OSRM ажиллахгүй бол шулуун зай × 1.35.
-- **5 шат**: Захиалга авсан → Агуулахаас гарсан → Замд явж байна → Ойртож байна → Хүргэгдсэн. Курьер зөвхөн урагш шилжүүлнэ; "Хүргэгдсэн" нь зөвхөн зураг эсвэл гарын үсэгтэйгээр.
+- **5 шат**: Захиалга авсан → Агуулахаас гарсан → Замд явж байна → Ойртож байна → Хүргэгдсэн. Хүргэгч зөвхөн урагш шилжүүлнэ; "Хүргэгдсэн" нь зөвхөн зураг эсвэл гарын үсэгтэйгээр.
 - **Бэлэн мөнгө**: авах дүнтэй захиалгад "авсан" эсвэл шалтгааны тэмдэглэл заавал.
 - **Хаяг**: дүүрэг/хороо сонголт + газрын зураг дээр цэг тавихад дүүрэг автоматаар тодорхойлогдоно (`mongolia-map`-ийн хилийн өгөгдөл), what3words хайлт/автомат бөглөлт.
 
@@ -38,7 +38,7 @@
 
 1. [supabase.com](https://supabase.com)-д төсөл үүсгэнэ.
 2. **SQL Editor** → `supabase/migrations/` доторх SQL файлуудыг нэрийн дарааллаар бүтнээр нь ажиллуулна (эсвэл `supabase db push`). Үүнд анхны бүтэц болон API/RLS эрхийн тохиргоо хоёул орно.
-3. **Authentication → Sign In / Providers** → "Allow new users to sign up"-ийг **унтраана** (курьерыг админ үүсгэнэ).
+3. **Authentication → Sign In / Providers** → "Allow new users to sign up"-ийг **унтраана** (хүргэгчийг админ үүсгэнэ).
 4. **Realtime → Settings** → "Allow public access" асаалттай байх (хэрэглэгчийн хуудас токен нэртэй нийтийн сувгийг сонсоно).
 5. Анхны админ: **Authentication → Users → Add user** (имэйл + нууц үг), дараа нь SQL:
 
@@ -47,7 +47,7 @@ update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"admin"}
 update public.profiles set role = 'admin', full_name = 'Дэлгүүр' where id = (select id from auth.users where email = 'admin@shop.mn');
 ```
 
-Курьеруудыг админ самбарын **Курьер** таб-аас нэмнэ.
+Хүргэгчдийг админ самбарын **Хүргэгч** таб-аас нэмнэ.
 
 ### 2. Вэб (Next.js)
 
@@ -63,7 +63,7 @@ npm run dev                    # http://localhost:3100
 | Хувьсагч | Тайлбар |
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase → Project Settings → API Keys → Publishable key |
-| `SUPABASE_SECRET_KEY` | Зөвхөн сервер: API Keys → Secret key; SMS, push, курьер үүсгэх |
+| `SUPABASE_SECRET_KEY` | Зөвхөн сервер: API Keys → Secret key; SMS, push, хүргэгч үүсгэх |
 | `NEXT_PUBLIC_APP_URL` | SMS-ийн линкийн домэйн (жишээ: `https://hurgelt.mn`) |
 | `SMS_PROVIDER` | `console` (лог руу) эсвэл `http` |
 | `SMS_HTTP_URL` | `http` үед: `{to}`, `{text}` орлуулагдах GET URL — MessagePro, Unitel, Callpro г.м. аль ч үйлчилгээ |
@@ -82,9 +82,9 @@ cd web
 npm run supabase:check
 ```
 
-`supabase/tests/access_and_delivery.sql`-ийг SQL Editor-д ажиллуулахад курьерын тусгаарлалт, эрхгүй хэрэглэгч, байршил, хүргэлт, бэлэн мөнгө, үйлдлийн түүх болон ажилтан идэвхгүй болгохыг шалгана. Бүх туршилтын өгөгдлийг transaction rollback-аар буцаана.
+`supabase/tests/access_and_delivery.sql`-ийг SQL Editor-д ажиллуулахад хүргэгчийн тусгаарлалт, эрхгүй хэрэглэгч, байршил, хүргэлт, бэлэн мөнгө, үйлдлийн түүх болон ажилтан идэвхгүй болгохыг шалгана. Бүх туршилтын өгөгдлийг transaction rollback-аар буцаана.
 
-### 3. Курьерын апп (Expo SDK 58)
+### 3. Хүргэгчийн апп (Expo SDK 58)
 
 ```powershell
 cd mobile
@@ -98,7 +98,7 @@ npx expo run:android           # эсвэл: npx eas-cli@latest build --profile 
 Дэвсгэр байршил, `react-native-maps` нь Expo Go-д бүрэн ажиллахгүй тул **development build** хэрэгтэй.
 "Ажил эхлэх" дарахад "Байнга зөвшөөрөх" (Allow all the time) сонгоно — Android-д мэдэгдэл бүхий foreground service-ээр апп хаалттай үед ч 10 секунд тутам байршил илгээнэ.
 
-Курьер утсандаа апп суулгаагүй бол `/courier` вэб хувилбарыг ашиглаж болно (дэлгэц асаалттай байх үед байршил илгээнэ).
+Хүргэгч утсандаа апп суулгаагүй бол `/courier` вэб хувилбарыг ашиглаж болно (дэлгэц асаалттай байх үед байршил илгээнэ).
 
 ## Бүтэц
 
@@ -109,7 +109,7 @@ web/app/               /, /t/[token], /login, /courier, /admin, api/*
 web/components/        LiveMap (Leaflet + OSM), TrackingView, StatusStepper, SignaturePad, admin/NewOrderForm
 web/lib/               geo (OSRM, ETA), ub (дүүрэг/хороо), status, phone, server (SMS, push)
 web/public/data/       ub-districts.json — УБ-ын 9 дүүргийн хил
-mobile/App.tsx         курьерын жагсаалт, статус, маршрут
+mobile/App.tsx         хүргэгчийн жагсаалт, статус, маршрут
 mobile/src/location.ts дэвсгэр байршлын таск (10 сек)
 ```
 

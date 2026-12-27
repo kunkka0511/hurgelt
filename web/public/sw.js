@@ -1,15 +1,16 @@
-// Web Push: "Курьер ойртож байна"
+// Web Push: хүргэлтийн алхам бүр. Нэг захиалгын мэдэгдэл өмнөхөө сольж шинэчлэгдэнэ (tag).
 self.addEventListener("push", (event) => {
-  let data = { title: "Хүрлээ", body: "", url: "/" };
+  let data = { title: "Од хүргэлт", body: "", url: "/" };
   try { data = { ...data, ...event.data.json() }; } catch (e) {}
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
       icon: "/icon.svg",
       badge: "/icon.svg",
-      tag: "approaching",
+      tag: data.tag || "order",
       renotify: true,
-      vibrate: [200, 100, 200],
+      silent: data.alert === false,
+      ...(data.alert === false ? {} : { vibrate: [200, 100, 200] }),
       data: { url: data.url },
     })
   );

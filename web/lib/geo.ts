@@ -102,3 +102,22 @@ export function orderStopsNearest<T extends LatLng>(start: LatLng | null, stops:
 export function navigationUrl(dest: LatLng): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lng}&travelmode=driving`;
 }
+
+/** Маршрутын хүргэгчийн урд үлдсэн хэсэг ба түүний урт (серверээс дахин асуухгүйгээр жигд шинэчлэнэ) */
+export function routeAhead(line: [number, number][], at: LatLng): { line: [number, number][]; km: number } {
+  let best = 0;
+  let bestKm = Infinity;
+  line.forEach(([lat, lng], i) => {
+    const d = haversineKm(at, { lat, lng });
+    if (d < bestKm) {
+      bestKm = d;
+      best = i;
+    }
+  });
+  const ahead: [number, number][] = [[at.lat, at.lng], ...line.slice(best + 1)];
+  let km = 0;
+  for (let i = 1; i < ahead.length; i++) {
+    km += haversineKm({ lat: ahead[i - 1][0], lng: ahead[i - 1][1] }, { lat: ahead[i][0], lng: ahead[i][1] });
+  }
+  return { line: ahead, km };
+}

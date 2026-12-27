@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useEffect, useMemo, useRef } from "react";
 import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import { BUDDY_BODY } from "@/components/Buddy";
 import { UB_CENTER } from "@/lib/geo";
 
 export type MapMarker = {
@@ -17,6 +18,8 @@ export type MapMarker = {
   heading?: number | null;
   color?: string;
   dim?: boolean;
+  /** Тэмдгийн дээрх бөмбөлөг: "16 мин" */
+  bubble?: string;
   onClick?: () => void;
 };
 
@@ -24,6 +27,10 @@ type Props = {
   markers: MapMarker[];
   line?: [number, number][];
   lineColor?: string;
+  /** Аль хэдийн явсан зам */
+  trail?: [number, number][];
+  /** Багтаахад үлдээх зай: [дээд, хажуу, доод] px */
+  fitPadding?: [number, number, number];
   /** Энэ утга өөрчлөгдөхөд бүх цэгт багтааж томруулна */
   fitKey?: string;
   /** Тухайн id-тай цэгийг дагах */
@@ -35,15 +42,14 @@ type Props = {
 
 function icon(m: MapMarker): L.DivIcon {
   if (m.kind === "courier") {
-    const rot = m.heading ?? 0;
     const color = m.color ?? "#2563eb";
     return L.divIcon({
       className: "",
       iconSize: [44, 44],
       iconAnchor: [22, 22],
       html: `<div class="mk-courier${m.dim ? " mk-dim" : ""}" style="--c:${color}">
-        <span class="mk-pulse"></span>
-        <svg viewBox="0 0 24 24" width="22" height="22" style="transform:rotate(${rot}deg)"><path d="M12 2l7 19-7-4-7 4z" fill="#fff"/></svg>
+        <span class="mk-pulse"></span>${m.bubble ? `<span class="mk-bubble">${m.bubble.replace(/[<>&]/g, "")}</span>` : ""}
+        <svg viewBox="0 0 100 100" width="36" height="36"><path d="${BUDDY_BODY}" fill="#ff8a45" stroke="#ff8a45" stroke-width="14" stroke-linejoin="round"/><g fill="#14213d"><ellipse cx="40" cy="47" rx="5.500" ry="7"/><ellipse cx="60" cy="47" rx="5.500" ry="7"/></g><path d="M43 58Q50 65 57 58" fill="none" stroke="#14213d" stroke-width="4" stroke-linecap="round"/></svg>${m.heading == null ? "" : `<i class="mk-nose" style="transform:rotate(${m.heading}deg)"></i>`}
       </div>`,
     });
   }
@@ -73,7 +79,7 @@ function icon(m: MapMarker): L.DivIcon {
   });
 }
 
-function FitBounds({ markers, line, fitKey }: { markers: MapMarker[]; line?: [number, number][]; fitKey?: string }) {
+function FitBounds({ markers, line, fitKey, padding = [48, 48, 48] }: { markers: MapMarker[]; line?: [number, number][]; fitKey?: string; padding?: [number, number, number] }) {
   const map = useMap();
   const last = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -81,9 +87,22 @@ function FitBounds({ markers, line, fitKey }: { markers: MapMarker[]; line?: [nu
     const pts: [number, number][] = [...markers.map((m) => [m.lat, m.lng] as [number, number]), ...(line ?? [])];
     if (pts.length === 0) return;
     last.current = fitKey;
+    // Leaflet хуучин хэмжээгээр тооцохоос сэргийлж, хөдөлгөөнгүйгээр шууд багтаана
+    map.invalidateSize({ pan: false });
     if (pts.length === 1) map.setView(pts[0], Math.max(map.getZoom(), 15));
-    else map.fitBounds(L.latLngBounds(pts), { padding: [48, 48], maxZoom: 16 });
-  }, [fitKey, markers, line, map]);
+    else map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [padding[1], padding[0]], paddingBottomRight: [padding[1], padding[2]], maxZoom: 16, animate: false });
+  }, [fitKey, markers, line, map]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+/** Талбайн хэмжээ өөрчлөгдөхөд (утас эргүүлэх, самбар нээх) газрын зургийг тааруулна */
+function AutoResize() {
+  const map = useMap();
+  useEffect(() => {
+    const ro = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    ro.observe(map.getContainer());
+    return () => ro.disconnect();
+  }, [map]);
   return null;
 }
 
@@ -91,8 +110,13 @@ function Follow({ target }: { target?: MapMarker }) {
   const map = useMap();
   useEffect(() => {
     if (!target) return;
-    const b = map.getBounds().pad(-0.2);
-    if (!b.contains([target.lat, target.lng])) map.panTo([target.lat, target.lng], { animate: true });
+    // Зөвхөн ирмэгээс гарах үед дагана: эс бөгөөс багтаасан маршрут дэлгэцээс гарна
+    const p = map.latLngToContainerPoint([target.lat, target.lng]);
+    const size = map.getSize();
+    const edge = 28;
+    if (p.x < edge || p.y < edge || p.x > size.x - edge || p.y > size.y - edge) {
+      map.panTo([target.lat, target.lng], { animate: !document.hidden });
+    }
   }, [target?.lat, target?.lng, target, map]);
   return null;
 }
@@ -106,11 +130,11 @@ function ClickHandler({ onClick }: { onClick?: (p: { lat: number; lng: number })
   return null;
 }
 
-/** Курьер тэмдэглэгээг 10 секундын хооронд жигд хөдөлгөх */
+/** Хүргэгч тэмдэглэгээг 10 секундын хооронд жигд хөдөлгөх */
 function AnimatedMarker({ m }: { m: MapMarker }) {
   const ref = useRef<L.Marker | null>(null);
   const pos = useRef<[number, number]>([m.lat, m.lng]);
-  const ic = useMemo(() => icon(m), [m.kind, m.heading, m.color, m.dim, m.num]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ic = useMemo(() => icon(m), [m.kind, m.heading, m.color, m.dim, m.num, m.bubble]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const marker = ref.current;
     const from = pos.current;
@@ -135,6 +159,7 @@ function AnimatedMarker({ m }: { m: MapMarker }) {
       ref={ref}
       position={pos.current}
       icon={ic}
+      title={m.label ?? m.bubble ?? "Хүргэгч"}
       zIndexOffset={1000}
       eventHandlers={m.onClick ? { click: m.onClick } : undefined}
     >
@@ -143,7 +168,7 @@ function AnimatedMarker({ m }: { m: MapMarker }) {
   );
 }
 
-export default function LiveMap({ markers, line, lineColor = "#2563eb", fitKey, follow, onMapClick, zoom = 13, className }: Props) {
+export default function LiveMap({ markers, line, lineColor = "#2563eb", trail, fitPadding, fitKey, follow, onMapClick, zoom = 13, className }: Props) {
   const followTarget = follow ? markers.find((m) => m.id === follow) : undefined;
   return (
     <MapContainer
@@ -158,6 +183,9 @@ export default function LiveMap({ markers, line, lineColor = "#2563eb", fitKey, 
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         maxZoom={19}
       />
+      {trail && trail.length > 1 && (
+        <Polyline positions={trail} pathOptions={{ color: "#f26a1b", weight: 6, opacity: 0.75, lineCap: "round", lineJoin: "round" }} />
+      )}
       {line && line.length > 1 && (
         <>
           <Polyline positions={line} pathOptions={{ color: "#fff", weight: 8, opacity: 0.9 }} />
@@ -172,13 +200,15 @@ export default function LiveMap({ markers, line, lineColor = "#2563eb", fitKey, 
             key={m.id}
             position={[m.lat, m.lng]}
             icon={icon(m)}
+            title={m.label}
             eventHandlers={m.onClick ? { click: m.onClick } : undefined}
           >
             {m.label && <Tooltip direction="top" offset={[0, -34]}>{m.label}</Tooltip>}
           </Marker>
         ),
       )}
-      <FitBounds markers={markers} line={line} fitKey={fitKey} />
+      <AutoResize />
+      <FitBounds markers={markers} line={line} fitKey={fitKey} padding={fitPadding} />
       <Follow target={followTarget} />
       <ClickHandler onClick={onMapClick} />
     </MapContainer>

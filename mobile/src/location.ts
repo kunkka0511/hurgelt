@@ -1,10 +1,10 @@
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 import { LOCATION_INTERVAL_MS } from "./config";
-import { notifyApproaching, supabase } from "./supabase";
+import { notifyStep, supabase } from "./supabase";
 
 /**
- * Курьерын байршлыг 10 секунд тутам илгээх дэвсгэр таск.
+ * Хүргэгчийн байршлыг 10 секунд тутам илгээх дэвсгэр таск.
  * Апп хаалттай / дэлгэц унтсан үед ч Android-д foreground service мэдэгдэлтэйгээр ажиллана.
  */
 export const LOCATION_TASK = "hurgelt-courier-location";
@@ -32,7 +32,7 @@ export async function sendLocation(loc: Location.LocationObject): Promise<void> 
   listeners.forEach((l) => l({ at: new Date(), error: error?.message }));
   if (error) return;
   const ids = (data as { approaching?: string[] } | null)?.approaching ?? [];
-  if (ids.length) await notifyApproaching(ids);
+  if (ids.length) await notifyStep(ids);
 }
 
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, async ({ data, error }) => {
@@ -61,8 +61,8 @@ export async function startTracking(): Promise<string | null> {
     activityType: Location.ActivityType.AutomotiveNavigation,
     showsBackgroundLocationIndicator: true,
     foregroundService: {
-      notificationTitle: "Хүрлээ: ажилд байна",
-      notificationBody: "Таны байршлыг хэрэглэгчидтэй хуваалцаж байна",
+      notificationTitle: "Од хүргэлт: ажилд байна",
+      notificationBody: "Таны байршил захиалагчид харагдаж байна",
       notificationColor: "#f26a1b",
     },
   });

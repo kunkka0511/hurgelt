@@ -1,4 +1,4 @@
-import { clientIp, json, linkProblem, rateLimited, sendSms, supabaseAdmin, trackingUrl } from "@/lib/server";
+import { clientIp, isConfigured, json, linkProblem, rateLimited, sendSms, supabaseAdmin, trackingUrl } from "@/lib/server";
 import { maskPhone, normalizePhone } from "@/lib/phone";
 import { DEMO_ORDER_CODE } from "@/lib/demo";
 
@@ -10,15 +10,19 @@ import { DEMO_ORDER_CODE } from "@/lib/demo";
  */
 export async function POST(req: Request) {
   const ip = clientIp(req);
-  if (rateLimited(`lookup:${ip}`, 10, 60_000)) {
-    return json({ error: "Хэт олон оролдлого. 1 минутын дараа дахин оролдоно уу." }, 429);
-  }
   // null, массив, тоо гэх мэт буруу JSON ирвэл 500 биш 400 буцаана
   const raw: unknown = await req.json().catch(() => null);
   const body = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as { code?: unknown; phone?: unknown };
+  // Олон хэрэглэгч нэг IP хуваалцдаг (оффисын Wi-Fi, гар утасны сүлжээ). Код таах боломжгүй тул (31^7) 60 хангалттай;
+  // утсаар хайх нь SMS-ийн мөнгө зарцуулдаг тул 10 хэвээр.
+  const byPhone = typeof body.phone === "string";
+  if (rateLimited(`lookup:${byPhone ? "phone" : "code"}:${ip}`, byPhone ? 10 : 60, 60_000)) {
+    return json({ error: "Хэт олон оролдлого. 1 минутын дараа дахин оролдоно уу." }, 429);
+  }
   if (typeof body.code === "string" && body.code.trim()) {
     const code = body.code.trim();
     if (code.toUpperCase() === DEMO_ORDER_CODE) return json({ token: "demo" });
+    if (!isConfigured()) return json({ error: `Жишээ хувилбар байна. ${DEMO_ORDER_CODE} кодыг туршина уу.` }, 503);
     const { data, error } = await supabaseAdmin().rpc("find_order_by_code", { p_code: code.slice(0, 20) });
     if (error) return json({ error: "Хайлт амжилтгүй" }, 500);
     if (!data) return json({ error: "Ийм кодтой захиалга олдсонгүй" }, 404);
@@ -26,6 +30,7 @@ export async function POST(req: Request) {
   }
 
   if (typeof body.phone === "string" && body.phone.trim()) {
+    if (!isConfigured()) return json({ error: `Жишээ хувилбар байна. ${DEMO_ORDER_CODE} кодыг туршина уу.` }, 503);
     const phone = normalizePhone(body.phone);
     if (!phone) return json({ error: "Утасны дугаар 8 оронтой байх ёстой" }, 400);
     if (rateLimited(`lookup-phone:${phone}`, 1, 60_000)) {
@@ -47,7 +52,7 @@ export async function POST(req: Request) {
       console.warn(`[SMS алгасав] ${badLink}`);
     } else if (orders?.length) {
       const lines = orders.map((o) => `${o.code}: ${trackingUrl(req, o.tracking_token)}`).join("\n");
-      await sendSms(phone, `Хүрлээ: таны захиалга\n${lines}`);
+      await sendSms(phone, `Од хүргэлт: таны захиалга\n${lines}`);
     }
     return json({ sent: true, masked: maskPhone(phone) });
   }

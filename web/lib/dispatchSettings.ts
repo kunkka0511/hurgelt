@@ -1,5 +1,5 @@
-export const TRACKING_SMS = "Хүрлээ: таны {code} захиалга бүртгэгдлээ. Хянах: {link}";
-export const APPROACH_SMS = "Хүрлээ: курьер ойртлоо ({code}). Хянах: {link}";
+export const TRACKING_SMS = "Од хүргэлт: таны {code} захиалга бүртгэгдлээ. Хянах: {link}";
+export const APPROACH_SMS = "Од хүргэлт: хүргэгч ойртлоо ({code}). Хянах: {link}";
 
 export type DispatchSettings = {
   districts: string[] | null;

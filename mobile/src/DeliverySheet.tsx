@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import SignatureScreen, { type SignatureViewRef } from "react-native-signature-canvas";
 import { type Order, mnt } from "./status";
-import { errorText, supabase } from "./supabase";
+import { notifyStep, errorText, supabase } from "./supabase";
 import { C, ui } from "./ui";
 
 type Props = { order: Order; onClose: () => void; onDone: () => void };
@@ -38,7 +38,7 @@ export default function DeliverySheet({ order, onClose, onDone }: Props) {
 
   const submit = async () => {
     setErr(null);
-    if (!photoUri && !signature) return setErr("Зураг эсвэл гарын үсгийн аль нэгийг авна уу");
+    if (!photoUri && !signature) return setErr("Зургийг нь авах эсвэл гарын үсэг зуруулна уу");
     if (cashDue && !cash && !note.trim()) return setErr("Бэлэн мөнгө аваагүй шалтгаанаа бичнэ үү");
     setBusy(true);
     try {
@@ -67,6 +67,7 @@ export default function DeliverySheet({ order, onClose, onDone }: Props) {
         p_cash_note: note.trim() || null,
       });
       if (error) throw error;
+      notifyStep([order.id]);
       onDone();
     } catch (e) {
       setErr(errorText(e));

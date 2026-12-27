@@ -11,7 +11,7 @@ import Login from "./src/Login";
 import RouteMap from "./src/RouteMap";
 import { CurrentCard, NextCard } from "./src/Cards";
 import { ACTIVE, type Order, STATUS_LABEL, haversineKm, hhmm, mnt, nextStatus, ubToday } from "./src/status";
-import { notifyApproaching, supabase } from "./src/supabase";
+import { notifyStep, supabase } from "./src/supabase";
 import { C, ui } from "./src/ui";
 
 export default function App() {
@@ -70,7 +70,7 @@ function Main({ userId }: { userId: string }) {
   useEffect(() => {
     supabase.from("profiles").select("full_name, role, is_active").eq("id", userId).single().then(({ data }) => {
       if (!data || data.role !== "courier" || !data.is_active) {
-        setToast("Курьерын эрхгүй бүртгэл");
+        setToast("Хүргэгчийн эрхгүй бүртгэл");
         supabase.auth.signOut();
         return;
       }
@@ -142,7 +142,7 @@ function Main({ userId }: { userId: string }) {
     const { error } = await supabase.rpc("set_order_status", { p_order: o.id, p_status: next });
     if (error) return setToast(error.message);
     setToast(`${o.code}: ${STATUS_LABEL[next]}`);
-    if (next === "approaching") notifyApproaching([o.id]);
+    notifyStep([o.id]);
     if (next === "left_warehouse" && !onDuty) toggleDuty();
     load();
   };
@@ -150,7 +150,7 @@ function Main({ userId }: { userId: string }) {
   const current = active.find((o) => o.id === focusId) ?? active.find((o) => ACTIVE.includes(o.status)) ?? active[0] ?? null;
   const rest = active.filter((o) => o.id !== current?.id);
   const cashInHand = done.reduce((n, o) => n + (o.cash_collected ? Number(o.cash_amount) || 0 : 0), 0);
-  const name = profile?.full_name || "Курьер";
+  const name = profile?.full_name || "Хүргэгч";
 
   return (
     <SafeAreaView style={s.app} edges={["top"]}>
@@ -166,7 +166,7 @@ function Main({ userId }: { userId: string }) {
         </Pressable>
       </View>
       <Text style={[s.loc, onDuty && s.locOn]}>
-        {onDuty ? lastSent ?? "Байршил тодорхойлж байна…" : "Ажилд гараагүй: хэрэглэгч таныг харахгүй"}
+        {onDuty ? lastSent ?? "Байршил тодорхойлж байна…" : "Ажилд гараагүй: захиалагчид харагдахгүй"}
       </Text>
       {dutyMsg && <Text style={[ui.err, { marginHorizontal: 16, marginTop: 8 }]}>{dutyMsg}</Text>}
 
@@ -189,13 +189,13 @@ function Main({ userId }: { userId: string }) {
             <View style={[ui.card, { alignItems: "center", paddingVertical: 28 }]}>
               <Text style={{ fontSize: 44 }}>✅</Text>
               <Text style={{ fontWeight: "800", fontSize: 16 }}>Өнөөдрийн хүргэлт дууслаа</Text>
-              <Text style={ui.muted}>Шинэ захиалга хуваарилагдмагц энд гарна.</Text>
+              <Text style={ui.muted}>Шинэ захиалга ирэхээр энд харагдана.</Text>
             </View>
           )}
 
           <View style={s.stats}>
             <View style={s.stat}><Text style={s.statVal}>{done.length}/{orders.length}</Text><Text style={s.statLbl}>Хүргэсэн</Text></View>
-            <View style={s.stat}><Text style={s.statVal} numberOfLines={1}>{mnt(cashInHand)}</Text><Text style={s.statLbl}>Гарт байгаа</Text></View>
+            <View style={s.stat}><Text style={s.statVal} numberOfLines={1}>{mnt(cashInHand)}</Text><Text style={s.statLbl}>Бэлэн мөнгө</Text></View>
             <View style={s.stat}><Text style={s.statVal}>{active.length}</Text><Text style={s.statLbl}>Үлдсэн</Text></View>
           </View>
 
@@ -247,7 +247,7 @@ function Main({ userId }: { userId: string }) {
           onDone={() => {
             setDelivering(null);
             setFocusId(null);
-            setToast("Хүрлээ! Хүргэлт баталгаажлаа ✓");
+            setToast("Хүргэгдлээ! Баталгаажлаа ✓");
             load();
           }}
         />

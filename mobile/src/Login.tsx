@@ -20,7 +20,7 @@ export default function Login() {
   return (
     <KeyboardAvoidingView style={s.wrap} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={ui.card}>
-        <Text style={s.title}>Курьер нэвтрэх</Text>
+        <Text style={s.title}>Хүргэгч нэвтрэх</Text>
         {!isConfigured && <Text style={ui.err}>.env файлд EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY тохируулна уу.</Text>}
         <Text style={ui.label}>Имэйл</Text>
         <TextInput style={ui.input} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />

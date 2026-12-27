@@ -1,7 +1,7 @@
 import { json, requireStaff, supabaseAdmin } from "@/lib/server";
 import { normalizePhone } from "@/lib/phone";
 
-/** Админ: шинэ курьер бүртгэх (Supabase Auth хэрэглэгч + profiles) */
+/** Админ: шинэ хүргэгч бүртгэх (Supabase Auth хэрэглэгч + profiles) */
 export async function POST(req: Request) {
   const staff = await requireStaff(req, ["admin"]);
   if (staff instanceof Response) return staff;

@@ -98,7 +98,7 @@ export function CurrentCard({
         </Pressable>
       </View>
 
-      {o.customer_note && <Text style={c.note}>✎ Хэрэглэгч: {o.customer_note}</Text>}
+      {o.customer_note && <Text style={c.note}>✎ Захиалагч: {o.customer_note}</Text>}
       {o.note && <Text style={[c.note, c.shopNote]}>💬 Дэлгүүр: {o.note}</Text>}
 
       <View style={c.goods}>

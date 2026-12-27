@@ -13,7 +13,7 @@ export default function RouteMap({ me, stops }: Props) {
   const [line, setLine] = useState<{ latitude: number; longitude: number }[]>([]);
   const [summary, setSummary] = useState<string>("");
   const key = stops.map((s) => s.id).join(",");
-  // Маршрутыг курьер 200 м-ээс илүү хөдлөх бүрд дахин тооцно (10 сек тутам биш)
+  // Маршрутыг хүргэгч 200 м-ээс илүү хөдлөх бүрд дахин тооцно (10 сек тутам биш)
   const [anchor, setAnchor] = useState(me);
   useEffect(() => {
     if (!me) return;

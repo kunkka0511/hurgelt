@@ -1,10 +1,17 @@
 import { json, linkProblem, pushToOrder, readDispatchSettings, requireStaff, sendSms, supabaseAdmin, trackingUrl } from "@/lib/server";
 import { formatSms } from "@/lib/dispatchSettings";
+import type { OrderStatus } from "@/lib/status";
 
 /**
- * "Ойртож байна" мэдэгдэл. push_location RPC ойртсон захиалгуудын id-г буцаахад
- * курьерын апп (вэб/Expo) энд дуудна. Нэг захиалгад нэг л удаа илгээнэ.
+ * Хүргэлтийн алхмын мэдэгдэл. Хүргэгчийн апп (вэб/Expo) статус солигдох бүрд дуудна.
+ * "Ойртож байна"-г нэг л удаа илгээнэ; бусад алхам чимээгүй, өмнөх мэдэгдлээ сольж шинэчилнэ.
  */
+const STEP_TEXT: Partial<Record<OrderStatus, string>> = {
+  left_warehouse: "Агуулахаас гарлаа. Хаана явааг газрын зургаас хараарай.",
+  in_transit: "Замдаа гарлаа. Хэдэн цагт ирэхийг эндээс хараарай.",
+  delivered: "Хүргэгдлээ. Баярлалаа!",
+};
+
 export async function POST(req: Request) {
   const staff = await requireStaff(req, ["courier", "admin"]);
   if (staff instanceof Response) return staff;
@@ -26,13 +33,23 @@ export async function POST(req: Request) {
       .is("approaching_notified_at", null);
     if (staff.role === "courier") query = query.eq("courier_id", staff.id);
     const { data: o } = await query.select("id, code, customer_phone, tracking_token").maybeSingle();
-    if (!o) continue;
+    if (!o) {
+      let other = db.from("orders").select("id, code, status, tracking_token").eq("id", id);
+      if (staff.role === "courier") other = other.eq("courier_id", staff.id);
+      const { data: step } = await other.maybeSingle();
+      const body = step && STEP_TEXT[step.status as OrderStatus];
+      if (step && body) {
+        await pushToOrder(step.id, { title: `Од хүргэлт · ${step.code}`, body, url: trackingUrl(req, step.tracking_token), tag: step.id, alert: step.status === "delivered" });
+      }
+      continue;
+    }
 
     const url = trackingUrl(req, o.tracking_token);
     const push = await pushToOrder(o.id, {
-      title: "Хүрлээ: курьер ойртлоо",
-      body: `${o.code} захиалга тань хэдхэн минутад ирнэ. Утсаа ойрхон байлгаарай.`,
+      title: "Од хүргэлт: хүргэгч ойртлоо",
+      body: `${o.code} захиалга тань хэдхэн минутад ирнэ. Утсаа дэргэдээ байлгаарай.`,
       url,
+      tag: o.id,
     });
     let sms = false;
     const badLink = linkProblem(url);

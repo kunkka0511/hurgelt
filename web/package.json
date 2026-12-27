@@ -7,10 +7,10 @@
     "build": "next build",
     "start": "next start -p 3100",
     "typecheck": "tsc --noEmit",
+    "set-password": "node --env-file=.env.local scripts/set-password.mjs",
     "supabase:check": "node --env-file=.env.local scripts/check-supabase.mjs"
   },
   "dependencies": {
-    "@lottiefiles/dotlottie-react": "^0.22.1",
     "@supabase/supabase-js": "^2.49.0",
     "leaflet": "^1.9.4",
     "next": "16.2.6",

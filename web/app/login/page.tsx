@@ -8,6 +8,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -46,20 +47,24 @@ export default function LoginPage() {
     <main className="page center">
       <form className="card login" onSubmit={submit}>
         <h1>Ажилтны нэвтрэлт</h1>
-        <p className="muted small">Курьер болон дэлгүүрийн админ</p>
+        <p className="muted small">Хүргэгч болон дэлгүүрийн админ</p>
         {!isSupabaseConfigured() && (
-          <div className="notice err">Supabase тохируулаагүй байна (web/.env.local).</div>
+          <div className="notice login-demo">
+            <span>Жишээ хувилбар. Нууц үггүйгээр шууд орж үзнэ үү:</span>
+            <a className="btn btn-brand" href="/admin/preview">Админаар үзэх</a>
+            <a className="btn" href="/courier?demo">Хүргэгчээр үзэх</a>
+          </div>
         )}
         <label className="field">
           <span>Имэйл</span>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
+          <input type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
         </label>
         <label className="field">
-          <span>Нууц үг</span>
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+          <span className="row between">Нууц үг <button type="button" className="link small" aria-pressed={show} onClick={() => setShow(!show)}>{show ? "Нуух" : "Харах"}</button></span>
+          <input type={show ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
         </label>
         {err && <div className="notice err">{err}</div>}
-        <button className="btn wide" disabled={busy}>{busy ? "Нэвтэрч байна…" : "Нэвтрэх"}</button>
+        <button className="btn btn-brand wide" disabled={busy}>{busy ? "Нэвтэрч байна…" : "Нэвтрэх"}</button>
         <a href="/" className="link small center-text">← Захиалга хянах</a>
       </form>
     </main>

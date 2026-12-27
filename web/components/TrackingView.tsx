@@ -3,13 +3,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Map, { type MapMarker } from "@/components/Map";
 import Illo from "@/components/Illo";
-import LottieSlot from "@/components/LottieSlot";
+import Buddy, { moodOf } from "@/components/Buddy";
+import { Star } from "@/components/Star";
 import StatusStepper from "@/components/StatusStepper";
-import { DotProgress } from "@/components/Progress";
+import RoadProgress from "@/components/RoadProgress";
 import { DEMO_ORDER_CODE } from "@/lib/demo";
-import { fetchRoute, formatEta, formatKm, haversineKm, type LatLng, type RouteResult } from "@/lib/geo";
+import { fetchRoute, formatEta, formatKm, haversineKm, routeAhead, type LatLng, type RouteResult } from "@/lib/geo";
+import LandmarkArt from "@/components/LandmarkArt";
+import { passingLandmark } from "@/lib/landmarks";
 import { formatPhone } from "@/lib/phone";
-import { ACTIVE_STATUSES, STATUS_COLOR, STATUS_LABEL, clockIn, formatMnt, formatTime, type OrderStatus } from "@/lib/status";
+import { ACTIVE_STATUSES, STATUS_LABEL, clockIn, formatMnt, formatTime, type OrderStatus } from "@/lib/status";
 import { saveRecent } from "@/lib/recent";
 import { errorText, isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { productsSummary, productsTotalQty, productsWeight, type Product } from "@/lib/types";
@@ -48,6 +51,8 @@ export default function TrackingView({ token, demo = false }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [route, setRoute] = useState<RouteResult | null>(null);
   const [live, setLive] = useState(false);
+  const [trail, setTrail] = useState<[number, number][]>([]);
+  const [startKm, setStartKm] = useState<number | null>(null);
   const routeFrom = useRef<LatLng | null>(null);
 
   const load = useCallback(async () => {
@@ -91,13 +96,13 @@ export default function TrackingView({ token, demo = false }: Props) {
     };
   }, [token, demo, load]);
 
-  // Демо: курьерыг зам дагуу хөдөлгөх
+  // Демо: хүргэгчийг зам дагуу хөдөлгөх
   useDemo(demo, setData, setLive);
 
   const loc = data?.courier?.location ?? null;
   const showCourier = !!(data && loc && ACTIVE_STATUSES.includes(data.status));
 
-  // Замын зай / ETA — курьер 150 м-ээс илүү хөдөлсөн үед л дахин тооцно
+  // Замын зай / ETA — хүргэгч 150 м-ээс илүү хөдөлсөн үед л дахин тооцно
   useEffect(() => {
     if (!data || !loc || !showCourier) {
       setRoute(null);
@@ -110,6 +115,45 @@ export default function TrackingView({ token, demo = false }: Props) {
     return () => ac.abort();
   }, [loc?.lat, loc?.lng, data?.dest.lat, data?.dest.lng, showCourier]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Энэ хуудас нээлттэй байх хугацаанд хүргэгчийн явсан зам. Өмнөх зам нь бусад хэрэглэгчийн хаягийг
+  // илчлэх тул серверээс авахгүй.
+  useEffect(() => {
+    if (!loc || !showCourier) return setTrail([]);
+    const p: [number, number] = [loc.lat, loc.lng];
+    setTrail((t) => {
+      const last = t[t.length - 1];
+      if (!last) return [p];
+      const d = haversineKm({ lat: last[0], lng: last[1] }, loc);
+      if (d < 0.01) return t;
+      return d > 2 ? [p] : [...t.slice(-600), p];
+    });
+  }, [loc?.lat, loc?.lng, showCourier]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const ahead = useMemo(() => {
+    if (!route || !loc || !showCourier) return null;
+    const a = routeAhead(route.line, loc);
+    // OSRM-гүй үеийн шулуун тооцоонд замын коэффициентийг хадгална
+    return { line: a.line, km: route.source === "osrm" ? a.km : haversineKm(loc, data!.dest) * 1.35 };
+  }, [route, loc?.lat, loc?.lng, showCourier]); // eslint-disable-line react-hooks/exhaustive-deps
+  const remainingKm = ahead?.km ?? (showCourier && loc && data ? haversineKm(loc, data.dest) * 1.35 : null);
+  const eta = route && ahead ? (route.km > 0.05 ? route.minutes * Math.min(1, ahead.km / route.km) : 0) : null;
+
+  // Явцын эхлэл: энэ захиалгад харсан хамгийн хол зай (хуудсыг дахин нээхэд машин ухрахгүй)
+  useEffect(() => {
+    if (ahead == null) return;
+    const key = `od-hurgelt:start:${token}`;
+    setStartKm((prev) => {
+      let max = Math.max(prev ?? 0, ahead.km);
+      try {
+        if (!demo) max = Math.max(max, Number(localStorage.getItem(key)) || 0);
+        if (!demo) localStorage.setItem(key, String(max));
+      } catch {}
+      return max;
+    });
+  }, [ahead, token, demo]);
+
+  const place = showCourier && loc ? passingLandmark(loc) : null;
+  const bubble = eta == null ? undefined : eta < 2 ? "Удахгүй" : formatEta(eta);
   const markers = useMemo<MapMarker[]>(() => {
     if (!data) return [];
     const list: MapMarker[] = [{ id: "dest", kind: "target", lat: data.dest.lat, lng: data.dest.lng, label: "Хүргэх хаяг" }];
@@ -123,10 +167,11 @@ export default function TrackingView({ token, demo = false }: Props) {
         color: "#14213d",
         dim: Date.now() - new Date(loc.at).getTime() > 2 * 60_000,
         label: data.courier?.name,
+        bubble,
       });
     }
     return list;
-  }, [data, loc, showCourier]);
+  }, [data, loc, showCourier, bubble]);
 
   // Энэ төхөөрөмж дээр "Сүүлд хянасан" жагсаалтад хадгална
   useEffect(() => {
@@ -142,9 +187,8 @@ export default function TrackingView({ token, demo = false }: Props) {
   }, [token, data?.code, data?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stale = !!loc && Date.now() - new Date(loc.at).getTime() > 2 * 60_000;
-  const remainingKm = route ? route.km : loc && data ? haversineKm(loc, data.dest) * 1.35 : null;
-  const eta = route?.minutes ?? null;
-  const fitKey = data ? `${data.status}-${showCourier}` : undefined;
+  // Маршрут ирмэгц бүтнээр нь дахин багтаана
+  const fitKey = data ? `${data.status}-${showCourier}-${!!route}` : undefined;
 
   if (error && !data) {
     return (
@@ -160,7 +204,7 @@ export default function TrackingView({ token, demo = false }: Props) {
   if (!data) {
     return (
       <main className="page center">
-        <LottieSlot name="loading" size={140} fallback={<div className="spinner" aria-label="Ачаалж байна" />} />
+        <span role="status" aria-label="Ачаалж байна"><Star size={64} className="star-load" /></span>
       </main>
     );
   }
@@ -173,87 +217,101 @@ export default function TrackingView({ token, demo = false }: Props) {
   const kg = productsWeight(products);
   const total = Number(data.total_amount) || products.reduce((n, p) => n + (Number(p.price) || 0) * (Number(p.qty) || 1), 0);
   const finished = data.status === "delivered" || data.status === "cancelled";
-  const etaText = data.status === "approaching" && (eta ?? 99) < 5 ? "Удахгүй" : eta != null ? `≈ ${clockIn(eta)}` : "…";
 
   return (
     <main className="tk">
       <div className="tk-map">
-        <Map markers={markers} line={showCourier ? route?.line : undefined} lineColor="#14213d" fitKey={fitKey} follow="courier" />
+        <Map markers={markers} line={ahead?.line} trail={trail} lineColor="#14213d" fitKey={fitKey} fitPadding={[120, 44, 64]} follow="courier" />
         <header className="tk-top">
           <a href="/" className="tk-icon" aria-label="Нүүр хуудас">←</a>
           <span className="tk-title">
             Захиалга хянах
             <span className={`tk-live ${live && !demo ? "on" : ""} ${demo ? "demo" : ""}`}>
-              {demo ? "Жишээ: жинхэнэ курьер биш" : live ? "● Шууд" : "○ Холбогдож байна"}
+              {demo ? "Жишээ хүргэлт" : live ? "● Шууд" : "○ Холбогдож байна"}
             </span>
           </span>
           <ShareButton token={token} />
         </header>
+        {place && (
+          <div className="tk-place" key={place.id} role="status">
+            <LandmarkArt id={place.id} />
+            <span>Яг одоо үүгээр явж байна<b>{place.name}</b></span>
+          </div>
+        )}
       </div>
 
       <div className="tk-panel">
         <section className="tk-sheet" aria-label="Захиалгын төлөв">
           <div className="sheet-grip" />
-          <div className="tk-head">
-            <div>
-              <div className="tk-lbl">Захиалгын дугаар</div>
-              <div className="tk-code">{data.code}</div>
-            </div>
-            <span className="tk-status" style={{ ["--c" as string]: STATUS_COLOR[data.status] }}>{STATUS_LABEL[data.status]}</span>
-          </div>
-
-          <DotProgress status={data.status} />
-
-          <div className="tk-dates">
-            <div>
-              <div className="tk-lbl">Захиалсан, {formatDay(data.created_at)}</div>
-              <b>{formatTime(data.created_at)}</b>
-            </div>
-            <div className="right">
-              <div className="tk-lbl">{data.status === "delivered" ? "Хүргэгдсэн" : "Хүргэх өдөр"}</div>
-              <b>
+          <div className="tk-head" aria-live="polite">
+            <div className="grow" style={{ minWidth: 0 }}>
+              <h1 className="tk-headline">
                 {data.status === "delivered"
-                  ? formatTime(data.delivered_at)
-                  : formatDay(data.delivery_date ?? data.created_at)}
-              </b>
+                  ? "Хүргэгдлээ!"
+                  : data.status === "cancelled"
+                    ? "Захиалга цуцлагдсан"
+                    : showCourier
+                      ? eta == null
+                        ? STATUS_LABEL[data.status]
+                        : eta < 2
+                          ? "Ирлээ"
+                          : `${clockIn(eta)}-д ирнэ`
+                      : data.status === "created"
+                        ? "Барааг тань бэлдэж байна"
+                        : STATUS_LABEL[data.status]}
+              </h1>
+              <div className="tk-eta-sub">
+                {data.status === "delivered"
+                  ? `${formatTime(data.delivered_at)}-д хүлээн авсан. Баярлалаа!`
+                  : showCourier
+                    ? [
+                        eta != null && eta >= 2 && (eta < 60 ? `${Math.round(eta)} минут` : formatEta(eta)),
+                        remainingKm != null && `${formatKm(remainingKm)} үлдлээ`,
+                        stale && `сүүлд ${formatTime(loc!.at)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : data.status === "cancelled"
+                      ? "Асуух зүйл байвал дэлгүүртэй холбогдоно уу."
+                      : `Хүргэх өдөр: ${formatDay(data.delivery_date ?? data.created_at)}`}
+              </div>
             </div>
+            {data.status !== "cancelled" && <Buddy mood={moodOf(data.status)} />}
           </div>
 
-          {showCourier && (
-            <div className="tk-eta">
-              <LottieSlot name={data.status === "approaching" ? "approaching" : "on-the-way"} size={56} fallback={<Illo name="truck" size={56} />} />
-              <div className="grow">
-                <div className="tk-eta-big">{etaText}</div>
-                <div className="tk-eta-sub">
-                  {eta != null && `${eta < 60 ? `${Math.max(1, Math.round(eta))} минут` : formatEta(eta)} · `}
-                  {remainingKm != null ? `${formatKm(remainingKm)} үлдлээ` : ""}
-                  {stale && ` · сүүлд ${formatTime(loc!.at)}`}
-                </div>
-              </div>
-            </div>
-          )}
+          {data.status !== "cancelled" && <RoadProgress status={data.status} remainingKm={remainingKm} startKm={startKm} />}
 
-          {data.status === "created" && (
-            <div className="tk-eta">
-              <LottieSlot name="loading" size={56} fallback={<Illo name="box" size={56} />} />
-              <div className="tk-eta-sub grow">Бараагаа савлаж байна. Курьер гармагц газрын зураг дээр харагдана.</div>
-            </div>
-          )}
-
-          {data.status === "delivered" && (
-            <div className="tk-eta">
-              <LottieSlot name="delivered" size={64} loop={false} fallback={<Illo name="delivered" size={56} />} />
-              <div className="grow">
-                <div className="tk-eta-big">Хүрлээ!</div>
-                <div className="tk-eta-sub">Захиалгаа хүлээн авсанд баярлалаа.</div>
+          {data.courier && !finished && (
+            <div className="tk-courier">
+              <div className="tk-ava">{data.courier.name.slice(0, 1)}</div>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <div className="tk-val">{data.courier.name}</div>
+                <div className="tk-lbl">{[data.courier.vehicle, data.courier.plate].filter(Boolean).join(" · ") || "Хүргэгч"}</div>
               </div>
+              {data.courier.phone && (
+                <>
+                  <a className="tk-round call" href={`tel:${data.courier.phone}`} aria-label={`Залгах ${formatPhone(data.courier.phone)}`}>
+                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden><path d="M6.6 10.8a15.1 15.1 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.57 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.6a1 1 0 01-.25 1z" fill="currentColor" /></svg>
+                  </a>
+                  <a className="tk-round chat" href={`sms:${data.courier.phone}`} aria-label="Мессеж бичих">
+                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden><path d="M4 4h16a2 2 0 012 2v10a2 2 0 01-2 2H8l-4 4V6a2 2 0 012-2zm3 6.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm5 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm5 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" fill="currentColor" /></svg>
+                  </a>
+                </>
+              )}
             </div>
           )}
 
           <hr className="tk-hr" />
 
           <div className="tk-grid">
-            <Illo name="box" size={128} className="tk-box" />
+            <div>
+              <div className="tk-lbl">Захиалгын дугаар</div>
+              <div className="tk-val">{data.code}</div>
+            </div>
+            <div>
+              <div className="tk-lbl">Захиалсан</div>
+              <div className="tk-val">{formatDay(data.created_at)}, {formatTime(data.created_at)}</div>
+            </div>
             <div className="span2">
               <div className="tk-lbl">Хүргэх хаяг</div>
               <div className="tk-val">{addr || "—"}</div>
@@ -276,26 +334,6 @@ export default function TrackingView({ token, demo = false }: Props) {
               <div className="tk-val">{kg ? `${Math.round(kg * 10) / 10} кг` : "—"}</div>
             </div>
           </div>
-
-          {data.courier && !finished && (
-            <div className="tk-courier">
-              <div className="tk-ava">{data.courier.name.slice(0, 1)}</div>
-              <div className="grow" style={{ minWidth: 0 }}>
-                <div className="tk-val">{data.courier.name}</div>
-                <div className="tk-lbl">{[data.courier.vehicle, data.courier.plate].filter(Boolean).join(" · ") || "Курьер"}</div>
-              </div>
-              {data.courier.phone && (
-                <>
-                  <a className="tk-round call" href={`tel:${data.courier.phone}`} aria-label={`Залгах ${formatPhone(data.courier.phone)}`}>
-                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden><path d="M6.6 10.8a15.1 15.1 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.57 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.6a1 1 0 01-.25 1z" fill="currentColor" /></svg>
-                  </a>
-                  <a className="tk-round chat" href={`sms:${data.courier.phone}`} aria-label="Мессеж бичих">
-                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden><path d="M4 4h16a2 2 0 012 2v10a2 2 0 01-2 2H8l-4 4V6a2 2 0 012-2zm3 6.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm5 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm5 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" fill="currentColor" /></svg>
-                  </a>
-                </>
-              )}
-            </div>
-          )}
         </section>
 
         <section className="tk-more">
@@ -330,7 +368,7 @@ function ShareButton({ token }: { token: string }) {
   const share = async () => {
     const url = `${location.origin}/t/${token}`;
     try {
-      if (navigator.share) await navigator.share({ title: "Хүрлээ: захиалга хянах", url });
+      if (navigator.share) await navigator.share({ title: "Од хүргэлт: захиалга хянах", url });
       else {
         await navigator.clipboard.writeText(url);
         setDone(true);
@@ -382,7 +420,7 @@ function ProductList({ data }: { data: Tracking }) {
 }
 
 // ---------------------------------------------------------------------
-// Хэрэглэгчээс курьерт тэмдэглэл ("Хаалганы код 1234#")
+// Хэрэглэгчээс хүргэгчид тэмдэглэл ("Хаалганы код 1234#")
 function CourierNote({ token, demo, initial }: { token: string; demo: boolean; initial: string | null }) {
   const [saved, setSaved] = useState<string | null>(initial);
   const [editing, setEditing] = useState(false);
@@ -416,24 +454,24 @@ function CourierNote({ token, demo, initial }: { token: string; demo: boolean; i
   if (!editing) {
     return saved ? (
       <div className="note-box">
-        <div className="small muted">Курьерт үлдээсэн тэмдэглэл</div>
+        <div className="small muted">Хүргэгчид үлдээсэн тэмдэглэл</div>
         <div className="note-saved">{saved}</div>
         <button className="link small" style={{ alignSelf: "flex-start" }} onClick={() => setEditing(true)}>Засах</button>
       </div>
     ) : (
-      <button className="btn btn-outline wide" onClick={() => setEditing(true)}>✎ Курьерт тэмдэглэл үлдээх</button>
+      <button className="btn btn-outline wide" onClick={() => setEditing(true)}>✎ Хүргэгчид тэмдэглэл үлдээх</button>
     );
   }
   return (
     <div className="note-box">
-      <label htmlFor="courier-note" className="small b">Курьерт хэлэх зүйл</label>
+      <label htmlFor="courier-note" className="small b">Хүргэгчид хэлэх зүйл</label>
       <textarea
         id="courier-note"
         value={text}
         maxLength={300}
         autoFocus
         onChange={(e) => setText(e.target.value)}
-        placeholder="Жишээ: Хаалганы код 1234#, 2-р орц. Харуулд үлдээж болно."
+        placeholder="Жишээ: Хаалганы код 1234#, 2-р орц. Жижүүрт үлдээж болно."
       />
       {err && <div className="notice err">{err}</div>}
       <div className="row gap">
@@ -488,11 +526,11 @@ function PushButton({ token, demo, status }: { token: string; demo: boolean; sta
     }
   };
 
-  if (state === "on") return <div className="notice ok">🔔 Курьер ойртоход мэдэгдэл ирнэ</div>;
+  if (state === "on") return <div className="notice ok">🔔 Захиалга хаана явааг утсанд тань мэдэгдэнэ</div>;
   if (state === "denied") return <div className="notice">Мэдэгдэл хаалттай байна. Хөтчийн тохиргооноос зөвшөөрнө үү.</div>;
   return (
     <button className="btn btn-outline wide" onClick={subscribe} disabled={state === "busy"}>
-      🔔 Ойртоход надад мэдэгдэх
+      🔔 Мэдэгдэл авах
     </button>
   );
 }
@@ -533,10 +571,11 @@ function useDemo(demo: boolean, setData: (d: Tracking) => void, setLive: (b: boo
       const k = seg - Math.floor(seg);
       const p = { lat: a.lat + (b.lat - a.lat) * k, lng: a.lng + (b.lng - a.lng) * k };
       const near = haversineKm(p, DEMO_DEST) < 1;
+      const done = i >= 38;
       const heading = (Math.atan2(b.lng - a.lng, b.lat - a.lat) * 180) / Math.PI;
       setData({
         code: DEMO_ORDER_CODE,
-        status: near ? "approaching" : "in_transit",
+        status: done ? "delivered" : near ? "approaching" : "in_transit",
         customer_name: "Сараа",
         district: "Баянзүрх",
         khoroo: 4,
@@ -553,8 +592,8 @@ function useDemo(demo: boolean, setData: (d: Tracking) => void, setLive: (b: boo
         cash_due: 185000,
         created_at: base.toISOString(),
         delivery_date: base.toISOString(),
-        delivered_at: null,
-        events: [ev("created", 0), ev("left_warehouse", 12), ev("in_transit", 14), ...(near ? [ev("approaching", 25)] : [])],
+        delivered_at: done ? new Date().toISOString() : null,
+        events: [ev("created", 0), ev("left_warehouse", 12), ev("in_transit", 14), ...(near ? [ev("approaching", 25)] : []), ...(done ? [ev("delivered", 27)] : [])],
         courier: {
           name: "Бат-Эрдэнэ",
           phone: "99112233",
@@ -563,10 +602,10 @@ function useDemo(demo: boolean, setData: (d: Tracking) => void, setLive: (b: boo
           location: { ...p, heading, speed: 8, at: new Date().toISOString() },
         },
       });
-      i = (i + 1) % 40;
+      i = (i + 1) % 43;
     };
     tick();
-    const id = setInterval(tick, 3000);
+    const id = setInterval(tick, 1700);
     return () => clearInterval(id);
   }, [demo, setData, setLive]);
 }

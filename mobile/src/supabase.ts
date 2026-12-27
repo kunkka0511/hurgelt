@@ -20,8 +20,8 @@ AppState.addEventListener("change", (state) => {
 
 export const isConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
-/** "Ойртож байна" push мэдэгдлийг вэб серверээр дамжуулан хэрэглэгчид илгээх */
-export async function notifyApproaching(orderIds: string[]): Promise<void> {
+/** Хүргэлтийн алхам бүрийн push мэдэгдлийг вэб серверээр дамжуулан хэрэглэгчид илгээх */
+export async function notifyStep(orderIds: string[]): Promise<void> {
   if (!API_URL || orderIds.length === 0) return;
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;

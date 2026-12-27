@@ -17,6 +17,7 @@ export function demoOrders(): Order[] {
     cash_collected: false,
     cash_amount: null,
     cash_note: null,
+    cash_handed_at: null,
     sms_sent_at: null,
     left_warehouse_at: null,
     delivered_at: null,

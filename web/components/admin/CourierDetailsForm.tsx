@@ -24,7 +24,7 @@ export default function CourierDetailsForm({ courier, onSaved, onCancel }: { cou
       const { data, error } = await supabase().from("profiles").update({
         full_name: name, phone: phone || null, vehicle: draft.vehicle.trim() || null, plate: draft.plate.trim().toUpperCase() || null,
       }).eq("id", courier.id).eq("role", "courier").select("id").single();
-      if (error || !data) throw error ?? new Error("Курьер олдсонгүй.");
+      if (error || !data) throw error ?? new Error("Хүргэгч олдсонгүй.");
       onSaved(name);
     } catch (cause) {
       setError(errorText(cause));
@@ -35,7 +35,7 @@ export default function CourierDetailsForm({ courier, onSaved, onCancel }: { cou
 
   return (
     <form className="card" onSubmit={save}>
-      <h2>Курьерын мэдээлэл засах</h2>
+      <h2>Хүргэгчийн мэдээлэл засах</h2>
       <div className="grid2">
         <label className="field">Нэр<input required value={draft.full_name} onChange={(event) => setDraft({ ...draft, full_name: event.target.value })} /></label>
         <label className="field">Утас<input type="tel" value={draft.phone} onChange={(event) => setDraft({ ...draft, phone: event.target.value })} /></label>

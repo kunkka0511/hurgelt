@@ -12,7 +12,7 @@ export type RecentOrder = {
   at: string;
 };
 
-const KEY = "hurlee:recent";
+const KEY = "od-hurgelt:recent";
 
 export function getRecent(): RecentOrder[] {
   try {

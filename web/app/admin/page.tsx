@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Map, { type MapMarker } from "@/components/Map";
 import NewOrderForm from "@/components/admin/NewOrderForm";
 import Overview, { needsCourier, type OrderFilter } from "@/components/admin/Overview";
+import Commander, { type HeldCash } from "@/components/admin/Commander";
 import SettingsPanel from "@/components/admin/SettingsPanel";
 import CourierDetailsForm from "@/components/admin/CourierDetailsForm";
 import type { DispatchSettings, Integration } from "@/lib/dispatchSettings";
@@ -29,7 +30,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "new", label: "+ Шинэ" },
   { id: "map", label: "Газрын зураг" },
   { id: "report", label: "Тайлан" },
-  { id: "couriers", label: "Курьер" },
+  { id: "couriers", label: "Хүргэгч" },
   { id: "settings", label: "Тохиргоо" },
 ];
 
@@ -43,6 +44,7 @@ export default function AdminPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [couriers, setCouriers] = useState<Profile[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  const [held, setHeld] = useState<HeldCash[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersError, setOrdersError] = useState<string | null>(null);
   const [orderSelection, setOrderSelection] = useState<{ filter: OrderFilter; id?: string }>({ filter: "all" });
@@ -75,9 +77,23 @@ export default function AdminPage() {
     setOrdersLoading(false);
   }, [date]);
 
+  const loadHeld = useCallback(async () => {
+    // shortcut: Supabase нэг удаад 1000 мөр буцаана, түүнээс олон тушаагаагүй захиалгатай болбол хуудаслана
+    const { data, error } = await supabase().from("orders").select("id, courier_id, cash_amount")
+      .eq("cash_collected", true).is("cash_handed_at", null).not("courier_id", "is", null);
+    if (error) setToast("Хүргэгчийн бэлэн мөнгийг уншиж чадсангүй.");
+    else setHeld(data);
+  }, []);
+
+  const handIn = async (ids: string[]) => {
+    const { error } = await supabase().from("orders").update({ cash_handed_at: new Date().toISOString() }).in("id", ids);
+    setToast(error ? "Мөнгө хүлээн авсныг хадгалж чадсангүй." : "Мөнгө хүлээн авлаа ✓");
+    loadHeld();
+  };
+
   const loadCouriers = useCallback(async () => {
     const { data, error } = await supabase().from("profiles").select("*").eq("role", "courier").order("full_name");
-    if (error) setToast("Курьерын мэдээлэл ачаалж чадсангүй.");
+    if (error) setToast("Хүргэгчийн мэдээлэл ачаалж чадсангүй.");
     else setCouriers(data as Profile[]);
   }, []);
 
@@ -105,9 +121,10 @@ export default function AdminPage() {
     if (!profile) return;
     loadOrders();
     loadCouriers();
-  }, [profile, loadOrders, loadCouriers]);
+    loadHeld();
+  }, [profile, loadOrders, loadCouriers, loadHeld]);
 
-  // Realtime: курьерын байршил ба захиалгын өөрчлөлт
+  // Realtime: хүргэгчийн байршил ба захиалгын өөрчлөлт
   useEffect(() => {
     if (!profile) return;
     const ch = supabase()
@@ -115,14 +132,14 @@ export default function AdminPage() {
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "profiles" }, ({ new: p }) => {
         setCouriers((list) => list.map((c) => (c.id === (p as Profile).id ? (p as Profile) : c)));
       })
-      .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => loadOrders())
+      .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => { loadOrders(); loadHeld(); })
       .subscribe((status) => setRealtime(status === "SUBSCRIBED" ? "connected" : "unavailable"));
     const tick = setInterval(() => setCouriers((l) => [...l]), 30_000); // онлайн төлөв шинэчлэх
     return () => {
       supabase().removeChannel(ch);
       clearInterval(tick);
     };
-  }, [profile, loadOrders]);
+  }, [profile, loadOrders, loadHeld]);
 
   useEffect(() => {
     if (!toast) return;
@@ -153,7 +170,7 @@ export default function AdminPage() {
     <main className="app admin">
       <header className="topbar">
         <div>
-          <div className="topbar-title">Хүрлээ · Самбар</div>
+          <div className="topbar-title">Од хүргэлт · Самбар</div>
           <div className="small muted-inv">{profile.full_name}</div>
         </div>
         <button className="duty" onClick={signOut}>Гарах</button>
@@ -176,7 +193,14 @@ export default function AdminPage() {
         </div>
       )}
 
-      {tab === "overview" && <Overview date={date} orders={orders} online={couriers.filter((c) => c.is_active && isOnline(c)).length} loading={ordersLoading} error={ordersError} onRetry={loadOrders} onOrders={openOrders} onMap={() => openTab("map")} onNew={() => openTab("new")} />}
+      {tab === "overview" && <Overview date={date} orders={orders} online={couriers.filter((c) => c.is_active && isOnline(c)).length} loading={ordersLoading} error={ordersError} onRetry={loadOrders} onOrders={openOrders} onMap={() => openTab("map")} onNew={() => openTab("new")}>
+        <Commander
+          couriers={couriers.filter((c) => c.is_active).map((c) => ({ id: c.id, name: c.full_name, online: isOnline(c), lat: c.last_lat, lng: c.last_lng, heading: c.last_heading }))}
+          orders={ordersLoading || ordersError ? [] : orders}
+          held={held}
+          onHandIn={handIn}
+        />
+      </Overview>}
       {tab === "orders" && (ordersLoading || ordersError
         ? <div className="list"><div className={ordersError ? "notice err" : "notice"}>{ordersError ?? "Захиалга ачаалж байна…"} {ordersError && <button className="link" onClick={loadOrders}>Дахин оролдох</button>}</div></div>
         : <OrdersTab key={`${orderSelection.filter}:${orderSelection.id ?? ""}`} selection={orderSelection} orders={orders} couriers={couriers} onToast={setToast} onChanged={loadOrders} onEdit={(order) => { setEditingOrder(order); setTab("new"); }} />)}
@@ -286,7 +310,7 @@ function OrdersTab({
     <div className="list">
       {waiting > 0 && filter !== "unassigned" && (
         <div className="alert-bar" role="status">
-          <span>{waiting} захиалга курьер хүлээж байна</span>
+          <span>{waiting} захиалга хүргэгч хүлээж байна</span>
           <button className="btn btn-outline sm" onClick={() => setFilter("unassigned")}>Харах</button>
         </div>
       )}
@@ -319,10 +343,10 @@ function OrdersTab({
               <span className="muted grow">{productsSummary(o.products)}</span>
             </div>
           )}
-          {o.customer_note && <div className="cust-note">✎ Хэрэглэгч: {o.customer_note}</div>}
+          {o.customer_note && <div className="cust-note">✎ Захиалагч: {o.customer_note}</div>}
           <div className="row gap wrap">
-            <select className="grow" value={o.courier_id ?? ""} onChange={(e) => assign(o, e.target.value)} disabled={o.status === "delivered"} aria-label="Курьер хуваарилах">
-              <option value="">— Курьер сонгох —</option>
+            <select className="grow" value={o.courier_id ?? ""} onChange={(e) => assign(o, e.target.value)} disabled={o.status === "delivered"} aria-label="Хүргэгч хуваарилах">
+              <option value="">— Хүргэгч сонгох —</option>
               {couriers.filter((c) => c.is_active || c.id === o.courier_id).map((c) => (
                 <option key={c.id} value={c.id}>{isOnline(c) ? "● " : ""}{c.full_name}</option>
               ))}
@@ -350,7 +374,7 @@ function OrdersTab({
                 <select value={o.status} onChange={(e) => setStatus(o, e.target.value as OrderStatus)} aria-label="Статус солих">
                   {[...STEPS.map((s) => s.status), "cancelled" as OrderStatus].map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
                 </select>
-                <a className="link small" href={`/t/${o.tracking_token}`} target="_blank" rel="noreferrer">Хэрэглэгчийн харагдац →</a>
+                <a className="link small" href={`/t/${o.tracking_token}`} target="_blank" rel="noreferrer">Захиалагчид харагдах байдал →</a>
               </div>
             </div>
           )}
@@ -397,7 +421,7 @@ function FleetTab({ couriers, orders }: { couriers: Profile[]; orders: Order[] }
         <Map markers={markers} fitKey={`${withLoc.length}-${focus}`} follow={focus} />
       </div>
       <div className="fleet-list">
-        {couriers.length === 0 && <div className="card empty">Курьер бүртгэгдээгүй байна</div>}
+        {couriers.length === 0 && <div className="card empty">Хүргэгч бүртгэгдээгүй байна</div>}
         {couriers.map((c) => {
           const mine = orders.filter((o) => o.courier_id === c.id);
           const done = mine.filter((o) => o.status === "delivered").length;
@@ -455,7 +479,7 @@ function ReportTab({ date }: { date: string }) {
   const csv = () => {
     if (!r) return;
     const rows = [
-      ["Курьер", "Улсын дугаар", "Хуваарилсан", "Хүргэсэн", "Замд", "Авах бэлэн", "Авсан бэлэн", "Дундаж мин", "Км"],
+      ["Хүргэгч", "Улсын дугаар", "Хуваарилсан", "Хүргэсэн", "Замд", "Авах бэлэн", "Авсан бэлэн", "Дундаж мин", "Км"],
       ...r.couriers.map((c) => [c.full_name, c.plate ?? "", c.assigned, c.delivered, c.active, c.cash_due, c.cash_collected, c.avg_minutes ?? "", c.km]),
     ];
     const text = "﻿" + rows.map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -498,13 +522,13 @@ function ReportTab({ date }: { date: string }) {
 
       <div className="card">
         <div className="row between">
-          <h3 className="section-title">Курьераар</h3>
+          <h3 className="section-title">Хүргэгчээр</h3>
           <button className="btn btn-outline sm" onClick={csv}>CSV татах</button>
         </div>
         <div className="table-wrap">
           <table className="table">
             <thead>
-              <tr><th>Курьер</th><th>Хүргэсэн</th><th>Бэлэн</th><th>Дундаж</th><th>Км</th></tr>
+              <tr><th>Хүргэгч</th><th>Хүргэсэн</th><th>Бэлэн</th><th>Дундаж</th><th>Км</th></tr>
             </thead>
             <tbody>
               {r.couriers.map((c) => (
@@ -571,7 +595,7 @@ function CouriersTab({ couriers, onChanged, onToast }: { couriers: Profile[]; on
         </div>
       ))}
       <form className="card" onSubmit={add}>
-        <h3 className="section-title">Шинэ курьер</h3>
+        <h3 className="section-title">Шинэ хүргэгч</h3>
         <div className="grid2">
           <label className="field"><span>Нэр *</span><input required value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></label>
           <label className="field"><span>Утас</span><input inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
@@ -581,7 +605,7 @@ function CouriersTab({ couriers, onChanged, onToast }: { couriers: Profile[]; on
           <label className="field"><span>Улсын дугаар</span><input value={f.plate} onChange={(e) => setF({ ...f, plate: e.target.value })} placeholder="1234 УБА" /></label>
         </div>
         {err && <div className="notice err">{err}</div>}
-        <button className="btn wide" disabled={busy}>{busy ? "Бүртгэж байна…" : "Курьер нэмэх"}</button>
+        <button className="btn wide" disabled={busy}>{busy ? "Бүртгэж байна…" : "Хүргэгч нэмэх"}</button>
       </form>
     </div>
   );

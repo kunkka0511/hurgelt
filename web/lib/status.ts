@@ -24,7 +24,7 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
   cancelled: "Цуцлагдсан",
 };
 
-/** Хүрлээ брэндийн статусын шат: ногоон = болсон, улбар = одоо болж байна */
+/** Од хүргэлт брэндийн статусын шат: ногоон = болсон, улбар = одоо болж байна */
 export const STATUS_COLOR: Record<OrderStatus, string> = {
   created: "#8a93a6",
   left_warehouse: "#7c5ce0",
@@ -46,7 +46,7 @@ export function statusRank(s: OrderStatus): number {
 
 export const ACTIVE_STATUSES: OrderStatus[] = ["left_warehouse", "in_transit", "approaching"];
 
-/** Курьерын дараагийн товч */
+/** Хүргэгчийн дараагийн товч */
 export function nextCourierStatus(s: OrderStatus): OrderStatus | null {
   switch (s) {
     case "created":

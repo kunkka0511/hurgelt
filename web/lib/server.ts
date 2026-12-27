@@ -5,6 +5,10 @@ import { APPROACH_SMS, TRACKING_SMS, type DispatchSettings } from "./dispatchSet
 
 let admin: SupabaseClient | null = null;
 
+export function isConfigured(): boolean {
+  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY));
+}
+
 /** Service role клиент — RLS-ийг тойрно, зөвхөн серверт */
 export function supabaseAdmin(): SupabaseClient {
   if (!admin) {
@@ -64,7 +68,7 @@ export function linkProblem(url: string): string | null {
     /^192\.168\./.test(host) ||
     /^172\.(1[6-9]|2\d|3[01])\./.test(host);
   return local
-    ? `Хянах линк ${host} хаягтай тул хэрэглэгчийн утаснаас нээгдэхгүй. Вэбийг интернэтэд байршуулаад web/.env.local дотор NEXT_PUBLIC_APP_URL-д нийтийн хаягаа (жишээ: https://hurlee.mn) бичнэ үү.`
+    ? `Хянах линк ${host} хаягтай тул захиалагчийн утсан дээр нээгдэхгүй. Вэбийг интернэтэд байршуулаад web/.env.local дотор NEXT_PUBLIC_APP_URL-д нийтийн хаягаа (жишээ: https://таны-домэйн.mn) бичнэ үү.`
     : null;
 }
 
@@ -110,7 +114,7 @@ function ensureVapid(): boolean {
   return vapidReady;
 }
 
-export async function pushToOrder(orderId: string, payload: { title: string; body: string; url: string }): Promise<number> {
+export async function pushToOrder(orderId: string, payload: { title: string; body: string; url: string; tag?: string; alert?: boolean }): Promise<number> {
   if (!ensureVapid()) return 0;
   const db = supabaseAdmin();
   const { data: subs } = await db.from("push_subscriptions").select("*").eq("order_id", orderId);

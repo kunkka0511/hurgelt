@@ -10,9 +10,9 @@ import ProductEditor, { draftsToProducts, emptyProduct, type ProductDraft } from
 import { UB_DISTRICTS, districtAt, khorooCount } from "@/lib/ub";
 import type { Profile } from "@/lib/useStaff";
 
-type Props = { couriers: Profile[]; onCreated: (o: Order) => void; order?: Order; districts?: string[] | null; onCancel?: () => void };
+type Props = { couriers: Profile[]; onCreated: (o: Order) => void; order?: Order; districts?: string[] | null; onCancel?: () => void; preview?: boolean };
 
-export default function NewOrderForm({ couriers, onCreated, order, districts, onCancel }: Props) {
+export default function NewOrderForm({ couriers, onCreated, order, districts, onCancel, preview = false }: Props) {
   const [f, setF] = useState({
     customer_name: order?.customer_name ?? "",
     customer_phone: order?.customer_phone ?? "",
@@ -78,11 +78,12 @@ export default function NewOrderForm({ couriers, onCreated, order, districts, on
     setMsg(null);
     const phone = normalizePhone(f.customer_phone);
     if (!phone) return setMsg({ ok: false, text: "Утасны дугаар буруу (8 оронтой)" });
-    if (!f.customer_name.trim()) return setMsg({ ok: false, text: "Хэрэглэгчийн нэрийг оруулна уу." });
+    if (!f.customer_name.trim()) return setMsg({ ok: false, text: "Захиалагчийн нэрийг бичнэ үү." });
     if (!pin) return setMsg({ ok: false, text: "Газрын зураг дээр хүргэх цэгийг тавина уу" });
     if (districts && (!order || (order.district ?? "") !== f.district) && !districts.includes(f.district)) {
       return setMsg({ ok: false, text: "Хүргэлтийн бүсэд багтсан дүүрэг сонгоно уу." });
     }
+    if (preview) return setMsg({ ok: true, text: `Захиалга бэлэн.${sendSms ? " Хянах линк мессежээр очно." : ""} (Жишээ хувилбар тул хадгалахгүй.)` });
     setBusy(true);
     const list = draftsToProducts(products);
     const productsTotal = list.reduce((n, p) => n + (p.price ?? 0) * p.qty, 0);
@@ -150,7 +151,7 @@ export default function NewOrderForm({ couriers, onCreated, order, districts, on
         <h2 id={formTitleId}>{order ? `${order.code} захиалгыг засах` : "Шинэ захиалга"}</h2>
         <div className="grid2">
           <label className="field">
-            <span>Хэрэглэгчийн нэр *</span>
+            <span>Захиалагчийн нэр *</span>
             <input required value={f.customer_name} onChange={(e) => set("customer_name", e.target.value)} />
           </label>
           <label className="field">
@@ -196,17 +197,17 @@ export default function NewOrderForm({ couriers, onCreated, order, districts, on
         <div className="grid2">
           <label className="field">
             <span>Нийт дүн (₮)</span>
-            <input inputMode="numeric" value={f.total_amount} onChange={(e) => set("total_amount", e.target.value)} placeholder="Хоосон = бараанаас бодно" />
+            <input inputMode="numeric" value={f.total_amount} onChange={(e) => set("total_amount", e.target.value)} placeholder="Хоосон бол өөрөө бодно" />
           </label>
           <label className="field">
             <span>Бэлнээр авах (₮)</span>
-            <input inputMode="numeric" value={f.cash_due} onChange={(e) => set("cash_due", e.target.value)} placeholder="0 = төлсөн" />
+            <input inputMode="numeric" value={f.cash_due} onChange={(e) => set("cash_due", e.target.value)} placeholder="Төлсөн бол 0" />
           </label>
         </div>
 
         <div className="grid2">
           <label className="field">
-            <span>Курьер</span>
+            <span>Хүргэгч</span>
             <select value={f.courier_id} onChange={(e) => set("courier_id", e.target.value)}>
               <option value="">— Дараа хуваарилна —</option>
               {couriers.filter((c) => c.is_active || c.id === order?.courier_id).map((c) => <option key={c.id} value={c.id}>{c.full_name}{c.plate ? ` (${c.plate})` : ""}</option>)}
@@ -219,13 +220,13 @@ export default function NewOrderForm({ couriers, onCreated, order, districts, on
         </div>
 
         <label className="field">
-          <span>Курьерт тэмдэглэл</span>
+          <span>Хүргэгчид тэмдэглэл</span>
           <input value={f.note} onChange={(e) => set("note", e.target.value)} placeholder="Жишээ: 18:00-аас хойш" />
         </label>
 
         {!order && <label className="check">
           <input type="checkbox" checked={sendSms} onChange={(e) => setSendSms(e.target.checked)} />
-          <span>Хэрэглэгчид хянах линкийг SMS-ээр илгээх</span>
+          <span>Хянах линкийг захиалагчид мессежээр явуулах</span>
         </label>}
 
         {msg && <div className={`notice ${msg.ok ? "ok" : "err"}`}>{msg.text}</div>}

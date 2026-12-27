@@ -1,6 +1,7 @@
+import { Star } from "@/components/Star";
 import { STATUS_LABEL, STEPS, type OrderStatus } from "@/lib/status";
 
-/** Цэгэн шугамтай 5 шат (бараан дэвсгэр дээр): дууссан = ✓, одоогийнх = машин */
+/** Цэгэн шугамтай 5 шат (бараан дэвсгэр дээр): дууссан = ✓, одоогийнх = од */
 export function DotProgress({ status }: { status: OrderStatus }) {
   if (status === "cancelled") return <div className="stepper-cancelled">Захиалга цуцлагдсан</div>;
   const cur = STEPS.findIndex((s) => s.status === status);
@@ -12,7 +13,7 @@ export function DotProgress({ status }: { status: OrderStatus }) {
           <li key={st.status} className={done ? "done" : i === cur ? "now" : "todo"} title={st.label}>
             <span className="dot-node" aria-hidden>
               {done ? "✓" : i === cur ? (
-                <svg width="16" height="16" viewBox="0 0 24 24"><path d="M3 6h11v9H3zM14 9h4l3 3v3h-7z" fill="currentColor" /><circle cx="7" cy="17" r="2" fill="currentColor" /><circle cx="17" cy="17" r="2" fill="currentColor" /></svg>
+                <Star size={18} />
               ) : null}
             </span>
             <span className="dot-label">{st.short}</span>

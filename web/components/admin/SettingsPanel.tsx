@@ -81,8 +81,8 @@ export default function SettingsPanel({ settings, integrations, realtime, onSave
           <p className="small muted"><code>{"{code}"}</code> нь захиалгын код, <code>{"{link}"}</code> нь хянах холбоос болно.</p>
           <label className="field">Захиалгын хянах холбоос<textarea rows={3} maxLength={400} required value={draft.tracking_sms} onChange={(event) => setDraft({ ...draft, tracking_sms: event.target.value })} /></label>
           <p className="admin-sms-preview">{formatSms(draft.tracking_sms, "ZM-2489ABC", previewLink)}</p>
-          <label className="check"><input type="checkbox" checked={draft.sms_on_approach} onChange={(event) => setDraft({ ...draft, sms_on_approach: event.target.checked })} />Push хүрээгүй үед «Курьер ойртлоо» SMS илгээх</label>
-          <label className="field">Курьер ойртсон мэдэгдэл<textarea rows={3} maxLength={400} required value={draft.approach_sms} onChange={(event) => setDraft({ ...draft, approach_sms: event.target.value })} /></label>
+          <label className="check"><input type="checkbox" checked={draft.sms_on_approach} onChange={(event) => setDraft({ ...draft, sms_on_approach: event.target.checked })} />Push хүрээгүй үед «Хүргэгч ойртлоо» SMS илгээх</label>
+          <label className="field">Хүргэгч ойртсон мэдэгдэл<textarea rows={3} maxLength={400} required value={draft.approach_sms} onChange={(event) => setDraft({ ...draft, approach_sms: event.target.value })} /></label>
           <p className="admin-sms-preview">{formatSms(draft.approach_sms, "ZM-2489ABC", previewLink)}</p>
         </fieldset>
         {message && <div className={`notice ${message.ok ? "ok" : "err"}`} role={message.ok ? "status" : "alert"}>{message.text}</div>}

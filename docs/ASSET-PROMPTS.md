@@ -1,4 +1,4 @@
-# Хүрлээ — зураг ба Lottie хөдөлгөөнт зургийн заавар
+# Од хүргэлт — зураг ба Lottie хөдөлгөөнт зургийн заавар
 
 Апп нь эдгээр файлыг **автоматаар** ашиглана. Файлыг зөв нэрээр нь хавтсанд хийхэд л хангалттай; код өөрчлөх шаардлагагүй. Файл байхгүй үед брэндийн өнгөөр зурсан орлуулагч зураг харагдана.
 
@@ -25,7 +25,7 @@ Prompt-ууд англиар бичигдсэн, учир нь зураг үүс
 ### Загварын суурь (эхэнд нэг удаа илгээнэ)
 
 ```
-I'm making a set of 3D illustrations for a delivery-tracking app called "Хүрлээ" in Mongolia.
+I'm making a set of 3D illustrations for a delivery-tracking app called "Од хүргэлт" in Mongolia.
 Style for EVERY image in this set:
 - Soft 3D clay / toy render, rounded friendly shapes, matte materials, subtle bevels
 - Soft studio lighting from the top-left, gentle contact shadow under the object
@@ -47,8 +47,8 @@ Reply "OK" and wait for my first object.
 | `truck.png` | Нүүр хуудасны улбар хэсэг, хянах хуудас (замд явж байхад) |
 | `box.png` | Хянах хуудасны бараан хэсэг, «Кодоор хянах» хавтан, жагсаалт |
 | `phone-track.png` | «Утсаар хайх» хавтан |
-| `courier.png` | Курьерын апп, нэвтрэх дэлгэц (дараа ашиглана) |
-| `delivered.png` | «Хүрлээ!» хүргэгдсэн төлөв |
+| `courier.png` | Хүргэгчийн апп, нэвтрэх дэлгэц (дараа ашиглана) |
+| `delivered.png` | «Хүргэгдлээ!» хүргэгдсэн төлөв |
 | `empty.png` | Захиалга олдсонгүй, хоосон жагсаалт |
 | `hero.png` | Танилцуулга / onboarding (дараа ашиглана) |
 | `hero-winter.png` | Өвлийн улиралд солих баннер (сонголттой) |
@@ -136,7 +136,7 @@ cold pale-blue morning light. Background: transparent.
 | `loading.lottie` | Хянах хуудас ачаалах үед, «Бараагаа савлаж байна» | `package loading`, `box packing` | Хайрцаг үсэрч буй, 2 секунд давтагдах |
 | `on-the-way.lottie` | «Замд явж байна»: ирэх цагийн хажууд | `delivery truck`, `delivery van moving` | Машин хажуу тийш явж буй, жижиг |
 | `approaching.lottie` | «Ойртож байна» | `location pin pulse`, `map pin bounce` | Байршлын тэмдэг долгионтой |
-| `delivered.lottie` | «Хүрлээ!» (нэг л удаа тоглоно) | `success check`, `delivered package` | Ногоон ✓, хурдан (1.5 сек) |
+| `delivered.lottie` | «Хүргэгдлээ!» (нэг л удаа тоглоно) | `success check`, `delivered package` | Ногоон ✓, хурдан (1.5 сек) |
 | `empty.lottie` | Хоосон жагсаалт (дараа ашиглана) | `empty box` | Тайван, давталттай |
 
 ### Өөр арга: ChatGPT-ээр Lottie JSON код бичүүлэх
@@ -226,5 +226,5 @@ colors: orange #F26A1B, navy #14213D. No text, no logos. Vertical 9:16.
 
 ## 3. Нэмж хийвэл сайн зүйлс
 
-- **Курьерын жинхэнэ зураг**: одоо курьерын нэрийн эхний үсэг харагддаг. Курьерын профайлд зураг нэмбэл хэрэглэгч итгэл төрнө (дараагийн ажил).
+- **Хүргэгчийн жинхэнэ зураг**: одоо хүргэгчийн нэрийн эхний үсэг харагддаг. Хүргэгчийн профайлд зураг нэмбэл хэрэглэгч итгэл төрнө (дараагийн ажил).
 - **Өвлийн хувилбар**: Улаанбаатарын өвлийн цастай замтай `hero` зураг. Брэндийг илүү «манайх» болгоно.

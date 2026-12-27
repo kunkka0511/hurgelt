@@ -52,6 +52,7 @@ export type Order = {
   cash_collected: boolean;
   cash_amount: number | null;
   cash_note: string | null;
+  cash_handed_at: string | null;
   sms_sent_at: string | null;
   left_warehouse_at: string | null;
   delivered_at: string | null;

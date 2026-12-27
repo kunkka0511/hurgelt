@@ -17,9 +17,10 @@ type Props = {
   onOrders: (filter: OrderFilter, orderId?: string) => void;
   onMap: () => void;
   onNew: () => void;
+  children?: React.ReactNode;
 };
 
-export default function Overview({ date, orders, online, loading, error, onRetry, onOrders, onMap, onNew }: Props) {
+export default function Overview({ date, orders, online, loading, error, onRetry, onOrders, onMap, onNew, children }: Props) {
   const waiting = orders.filter(needsCourier).length;
   const delivered = orders.filter((order) => order.status === "delivered").length;
   const cash = orders.reduce((sum, order) => sum + (order.cash_collected ? Number(order.cash_amount ?? 0) : 0), 0);
@@ -34,10 +35,11 @@ export default function Overview({ date, orders, online, loading, error, onRetry
       </div>
       <div className="admin-metrics">
         <button className="admin-metric" type="button" onClick={() => onOrders("all")}><span>Нийт захиалга</span><strong>{showNumber(orders.length)}</strong><small>{loading || error ? "" : `${delivered} хүргэгдсэн`}</small></button>
-        <button className="admin-metric" type="button" onClick={() => onOrders("unassigned")}><span>Курьер хүлээж буй</span><strong>{showNumber(waiting)}</strong><small>Хуваарилах</small></button>
-        <button className="admin-metric" type="button" onClick={onMap}><span>Онлайн курьер</span><strong>{online}</strong><small>Газрын зураг харах</small></button>
+        <button className="admin-metric" type="button" onClick={() => onOrders("unassigned")}><span>Хүргэгч хүлээж буй</span><strong>{showNumber(waiting)}</strong><small>Хуваарилах</small></button>
+        <button className="admin-metric" type="button" onClick={onMap}><span>Онлайн хүргэгч</span><strong>{online}</strong><small>Газрын зураг харах</small></button>
         <div className="admin-metric"><span>Цуглуулсан бэлэн мөнгө</span><strong>{showNumber(formatMnt(cash))}</strong></div>
       </div>
+      {children}
       <div className="card admin-recent">
         <div className="row between"><h2>Сүүлийн захиалгууд</h2><button type="button" className="link small" onClick={() => onOrders("all")}>Бүгдийг харах</button></div>
         {error ? <div className="notice err" role="alert">{error} <button className="link" onClick={onRetry}>Дахин оролдох</button></div>

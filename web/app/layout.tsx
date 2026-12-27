@@ -13,8 +13,8 @@ const onest = Onest({
 });
 
 export const metadata: Metadata = {
-  title: "Хүрлээ — захиалгаа хянах",
-  description: "Курьерыг газрын зураг дээр бодит цагаар хянаж, хэзээ ирэхийг мэдээрэй",
+  title: "Од хүргэлт — захиалгаа хянах",
+  description: "Хүргэгч хаана яваа, хэзээ ирэхийг газрын зургаас хараарай",
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icon.svg", apple: "/icon.svg" },
 };

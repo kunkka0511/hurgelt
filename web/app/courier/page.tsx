@@ -110,7 +110,7 @@ export default function CourierPage() {
     if (error) setToast(error.message);
     else {
       setToast(`${o.code}: ${STATUS_LABEL[next]}`);
-      if (next === "approaching") authedFetch("/api/notify", { orderIds: [o.id] }).catch(() => {});
+      authedFetch("/api/notify", { orderIds: [o.id] }).catch(() => {});
       if (!onDuty && next === "left_warehouse") toggleDuty();
       load();
     }
@@ -118,7 +118,7 @@ export default function CourierPage() {
 
   if (!profile) return <main className="page center"><div className="spinner" /></main>;
 
-  // Одоогийн хүргэлт: курьерын сонгосон, эсвэл замд байгаа эхний, эсвэл дарааллын эхнийх
+  // Одоогийн хүргэлт: хүргэгчийн сонгосон, эсвэл замд байгаа эхний, эсвэл дарааллын эхнийх
   const current =
     active.find((o) => o.id === focusId) ?? active.find((o) => ACTIVE_STATUSES.includes(o.status)) ?? active[0] ?? null;
   const rest = active.filter((o) => o.id !== current?.id);
@@ -129,7 +129,7 @@ export default function CourierPage() {
       : loc.lastSentAt
         ? `Байршил илгээсэн ${formatTime(loc.lastSentAt.toISOString())}`
         : "Байршил тодорхойлж байна…"
-    : "Ажилд гараагүй: хэрэглэгч таныг харахгүй";
+    : "Ажилд гараагүй: захиалагчид харагдахгүй";
 
   return (
     <main className="cr">
@@ -138,7 +138,7 @@ export default function CourierPage() {
           <div className="tk-ava">{(profile.full_name || "К").slice(0, 1)}</div>
           <div style={{ minWidth: 0 }}>
             <div className="small muted">Сайн уу,</div>
-            <div className="cr-name">{profile.full_name || "Курьер"}</div>
+            <div className="cr-name">{profile.full_name || "Хүргэгч"}</div>
           </div>
         </div>
         <button className={`cr-duty ${onDuty ? "on" : ""}`} onClick={toggleDuty} aria-pressed={onDuty}>
@@ -165,13 +165,13 @@ export default function CourierPage() {
             <div className="card empty">
               <Illo name="delivered" size={110} />
               <b>Өнөөдрийн хүргэлт дууслаа</b>
-              <span className="small muted">Шинэ захиалга хуваарилагдмагц энд гарч ирнэ.</span>
+              <span className="small muted">Шинэ захиалга ирэхээр энд харагдана.</span>
             </div>
           )}
 
           <div className="cr-stats">
             <div><b>{done.length}/{orders.length}</b><span>Хүргэсэн</span></div>
-            <div><b>{formatMnt(cashInHand)}</b><span>Гарт байгаа</span></div>
+            <div><b>{formatMnt(cashInHand)}</b><span>Бэлэн мөнгө</span></div>
             <div><b>{active.length}</b><span>Үлдсэн</span></div>
           </div>
 
@@ -229,7 +229,7 @@ export default function CourierPage() {
             }
             setDelivering(null);
             setFocusId(null);
-            setToast("Хүрлээ! Хүргэлт баталгаажлаа ✓");
+            setToast("Хүргэгдлээ! Баталгаажлаа ✓");
             load();
           }}
         />
@@ -280,7 +280,7 @@ function CurrentCard({
         </a>
       </div>
 
-      {o.customer_note && <div className="cr-note">✎ Хэрэглэгч: {o.customer_note}</div>}
+      {o.customer_note && <div className="cr-note">✎ Захиалагч: {o.customer_note}</div>}
       {o.note && <div className="cr-note shop">💬 Дэлгүүр: {o.note}</div>}
 
       <div className="cr-goods">
@@ -345,7 +345,7 @@ function NextCard({ o, n, me, onPick }: { o: Order; n: number; me: { lat: number
 function RouteMap({ me, heading, stops }: { me: { lat: number; lng: number } | null; heading: number | null; stops: Order[] }) {
   const [route, setRoute] = useState<RouteResult | null>(null);
   const key = stops.map((s) => s.id).join(",");
-  // Маршрутыг курьер 200 м-ээс илүү хөдлөх бүрд дахин тооцно (10 сек тутам биш)
+  // Маршрутыг хүргэгч 200 м-ээс илүү хөдлөх бүрд дахин тооцно (10 сек тутам биш)
   const [anchor, setAnchor] = useState(me);
   useEffect(() => {
     if (!me) return;
@@ -407,7 +407,7 @@ function DeliverySheet({ o, demo = false, onClose, onDone }: { o: Order; demo?: 
 
   const submit = async () => {
     setErr(null);
-    if (!photo && sigEmpty) return setErr("Зураг эсвэл гарын үсгийн аль нэгийг авна уу");
+    if (!photo && sigEmpty) return setErr("Зургийг нь авах эсвэл гарын үсэг зуруулна уу");
     if (cashDue && !cash && !cashNote.trim()) return setErr("Бэлэн мөнгө аваагүй шалтгаанаа бичнэ үү");
     setBusy(true);
     if (demo) {
@@ -441,6 +441,7 @@ function DeliverySheet({ o, demo = false, onClose, onDone }: { o: Order; demo?: 
         p_cash_note: cashNote.trim() || null,
       });
       if (error) throw error;
+      authedFetch("/api/notify", { orderIds: [o.id] }).catch(() => {});
       onDone();
     } catch (e) {
       setErr(errorText(e));
